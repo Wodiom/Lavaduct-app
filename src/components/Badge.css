@@ -1,0 +1,23 @@
+.vd-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 2px 6px;
+  border-radius: var(--radius-full);
+  font: var(--type-caption);
+  letter-spacing: var(--type-caption-tracking);
+  white-space: nowrap;
+  color: #fff;
+  background: var(--badge-fill);
+}
+
+.vd-badge--icon {
+  padding: 3px var(--space-sm);
+}
+
+.vd-badge--green { --badge-fill: var(--color-accent-green); }
+.vd-badge--red { --badge-fill: var(--color-accent-red); }
+.vd-badge--yellow { --badge-fill: var(--color-accent-yellow); }
+.vd-badge--teal { --badge-fill: var(--color-primary); }
+.vd-badge--neutral { --badge-fill: var(--color-mute); }

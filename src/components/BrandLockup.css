@@ -1,0 +1,12 @@
+.vd-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-xxs);
+  text-align: center;
+}
+
+.vd-brand__name,
+.vd-brand__subtitle {
+  margin: 0;
+}

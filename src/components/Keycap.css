@@ -1,0 +1,13 @@
+.vd-keycap {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  font: var(--type-caption);
+  color: var(--color-body);
+  background: var(--glass-fill);
+  box-shadow:
+    inset 0 0 0 1px var(--color-hairline),
+    inset 0 1px 0 var(--glass-highlight);
+}

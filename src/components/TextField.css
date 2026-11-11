@@ -1,0 +1,39 @@
+.vd-field {
+  width: 100%;
+  height: var(--field-height);
+  padding: 0 var(--space-md);
+  border: 0;
+  border-radius: var(--radius-md);
+  font: var(--type-body);
+  color: var(--color-ink);
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow:
+    inset 0 0 0 1px var(--color-hairline),
+    inset 0 1px 0 var(--glass-highlight);
+  user-select: text;
+  -webkit-user-select: text;
+  transition: box-shadow var(--duration-fade) var(--ease-fade);
+}
+
+.vd-field::placeholder {
+  color: var(--color-ash);
+}
+
+.vd-field:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+}
+
+.vd-field--mono {
+  font: var(--type-mono);
+}
+
+.vd-field[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--color-accent-red);
+}
+
+.vd-field:disabled {
+  color: var(--color-ash);
+}

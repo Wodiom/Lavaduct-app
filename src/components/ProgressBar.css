@@ -1,0 +1,88 @@
+.vd-progress {
+  position: relative;
+  /* A taller hit area than the 8px track, so hover and click are easy. */
+  padding: 14px 0;
+  margin: -14px 0;
+}
+
+.vd-progress--cancellable {
+  cursor: pointer;
+}
+
+.vd-progress__track {
+  position: relative;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--glass-fill);
+  box-shadow: inset 0 0 0 0.5px var(--color-hairline-strong);
+}
+
+.vd-progress__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  min-width: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: linear-gradient(
+    to right,
+    var(--color-accent-green),
+    color-mix(in srgb, var(--color-accent-green) 85%, transparent)
+  );
+  box-shadow: 0 0 6px color-mix(in srgb, var(--color-accent-green) 50%, transparent);
+  transition: opacity var(--duration-fade) var(--ease-fade);
+}
+
+.vd-progress__shine {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: linear-gradient(to right, rgb(255 255 255 / 0), rgb(255 255 255 / 0.45), rgb(255 255 255 / 0));
+  mix-blend-mode: soft-light;
+  animation: vd-progress-shine var(--shine-period) linear infinite;
+}
+
+@keyframes vd-progress-shine {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vd-progress__shine {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+.vd-progress--hover .vd-progress__fill {
+  opacity: 0.35;
+}
+
+.vd-progress__cancel {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  font: var(--type-caption);
+  font-weight: 600;
+  color: #fff;
+  background: var(--color-accent-red);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.25),
+    0 0 6px color-mix(in srgb, var(--color-accent-red) 50%, transparent);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: vd-progress-cancel-in var(--duration-fade) var(--ease-fade);
+}
+
+.vd-progress__cancel svg {
+  font-size: 9px;
+}
+
+@keyframes vd-progress-cancel-in {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.9); }
+}
