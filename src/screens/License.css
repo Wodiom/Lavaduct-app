@@ -1,0 +1,142 @@
+.vd-tier-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  font-size: 24px;
+}
+
+.vd-tier-icon--pair {
+  font-size: 20px;
+}
+
+.vd-tier-icon--pair svg {
+  position: absolute;
+}
+
+.vd-tier-icon__first {
+  top: 0;
+  left: 0;
+}
+
+.vd-tier-icon__second {
+  right: 0;
+  bottom: 0;
+}
+
+.vd-tier-row__price {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-mute);
+}
+
+/* With the padding that's 64px, so primary and tertiary Buy match. */
+.vd-tier-row__buy {
+  min-width: 64px;
+}
+
+.vd-tier-row__active {
+  margin-right: var(--space-xs);
+}
+
+.vd-key-error {
+  margin: 0;
+  color: var(--color-accent-red);
+}
+
+/* The paywall sheet. */
+.vd-activation__body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-lg);
+  margin: 0;
+}
+
+.vd-activation__key {
+  margin-bottom: var(--space-xs);
+  font-size: 34px;
+  color: var(--color-primary);
+}
+
+.vd-activation__title {
+  margin: 0;
+  text-align: center;
+  letter-spacing: var(--type-heading-md-tracking);
+}
+
+.vd-activation__message {
+  max-width: 360px;
+  margin: 0;
+  text-align: center;
+}
+
+.vd-activation__tiers,
+.vd-activation__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  width: 100%;
+}
+
+.vd-activation .vd-key-error {
+  text-align: center;
+}
+
+/* Settings → License. */
+.vd-license {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.vd-license__summary {
+  margin: 0;
+  color: var(--color-body);
+}
+
+.vd-license__key {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.vd-license__hint {
+  flex: 1;
+  color: var(--color-body);
+}
+
+.vd-license__form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-md);
+  margin: 0;
+}
+
+.vd-license__tiers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+/* The confirmation before a key leaves this computer. */
+.vd-confirm__message {
+  margin: 0 0 var(--space-lg);
+  text-align: center;
+}
+
+.vd-confirm__actions {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.vd-confirm__actions > * {
+  flex: 1;
+}
+
+.vd-button--destructive {
+  background: var(--color-accent-red);
+  color: #fff;
+}

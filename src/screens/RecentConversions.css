@@ -1,0 +1,211 @@
+.vd-recent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  width: 100%;
+}
+
+.vd-recent__heading {
+  margin: 0;
+  font-weight: 400;
+}
+
+.vd-recent__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 172px;
+  overflow-y: auto;
+}
+
+.vd-recent__glyph {
+  flex: none;
+  font-size: 10px;
+}
+
+.vd-recent__removal {
+  color: var(--color-mute);
+}
+
+/* The alert. */
+.vd-alert__message {
+  margin: 0 0 var(--space-lg);
+  text-align: center;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.vd-alert__ok {
+  width: 100%;
+}
+
+.vd-alert__actions {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.vd-alert__actions > * {
+  flex: 1;
+}
+
+/* The detail sheet. */
+.vd-addon.vd-sheet {
+  padding: var(--space-lg);
+}
+
+.vd-addon__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.vd-addon__head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  isolation: isolate;
+}
+
+.vd-addon__name {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.vd-addon__when {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0;
+}
+
+.vd-addon__when svg {
+  font-size: 10px;
+}
+
+.vd-addon__path {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  color: var(--color-body);
+  background: var(--glass-fill);
+  box-shadow:
+    inset 0 0 0 1px var(--color-hairline),
+    inset 0 1px 0 var(--glass-highlight);
+}
+
+.vd-addon__path svg {
+  flex: none;
+  font-size: 13px;
+  color: var(--color-primary);
+}
+
+.vd-addon__path span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-body);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.vd-addon__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.vd-addon__actions > .vd-button {
+  width: 100%;
+}
+
+.vd-addon__actions .vd-button svg {
+  font-size: 13px;
+}
+
+.vd-addon__footer {
+  display: flex;
+  align-items: center;
+}
+
+.vd-addon__spacer {
+  flex: 1;
+}
+
+/* Settings → Extensions list. */
+.vd-installed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.vd-installed__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-elevated);
+}
+
+.vd-installed__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.vd-installed__name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-ink);
+}
+
+.vd-installed__meta,
+.vd-installed__removal {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.vd-installed__meta svg {
+  flex: none;
+  font-size: 10px;
+}
+
+.vd-installed__removal {
+  color: var(--color-accent-yellow);
+}
+
+.vd-installed__removal svg {
+  flex: none;
+  font-size: 11px;
+}
+
+.vd-installed__icon {
+  padding: 0 var(--space-sm);
+  font-size: 15px;
+  color: var(--color-primary);
+}
+
+.vd-installed__trash {
+  color: var(--color-accent-red);
+}
+
+.vd-installed__spin {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--color-hairline-strong);
+  border-top-color: var(--color-mute);
+  border-radius: 50%;
+  animation: vd-spin 0.8s linear infinite;
+}

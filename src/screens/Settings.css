@@ -1,0 +1,185 @@
+.settings {
+  display: flex;
+  height: 100%;
+  background: var(--color-canvas);
+}
+
+/* The sidebar: a quieter surface, its pages as rows. */
+.settings__sidebar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  /* As wide as the Mac sidebar comes out, 143.5pt. */
+  width: 144px;
+  padding: 52px 10px var(--space-md);
+  background: color-mix(in srgb, var(--color-canvas), var(--color-ink) 4.6%);
+  box-shadow: inset -1px 0 0 var(--color-hairline);
+}
+
+.settings__tab {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  height: 32px;
+  padding: 0 var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-md);
+  font: var(--type-body);
+  font-size: 13px;
+  text-align: left;
+  color: var(--color-ink);
+  background: transparent;
+  cursor: pointer;
+}
+
+.settings__tab:hover:not(.settings__tab--selected) {
+  background: var(--color-hairline-soft);
+}
+
+.settings__tab-icon {
+  flex: none;
+  font-size: 18px;
+  color: var(--color-primary);
+}
+
+.settings__tab--selected {
+  font-weight: 600;
+  color: #fff;
+  background: var(--color-primary);
+}
+
+.settings__tab--selected .settings__tab-icon {
+  color: #fff;
+}
+
+.settings__detail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* The toolbar row: back and forward in a glass capsule, then the page title. */
+.settings__toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-md);
+  height: 52px;
+  padding: 0 var(--space-sm);
+}
+
+.settings__history {
+  display: inline-flex;
+  height: 36px;
+  padding: 0 4px;
+  border-radius: var(--radius-full);
+  background: var(--glass-fill);
+  box-shadow:
+    inset 0 0 0 1px var(--color-hairline),
+    inset 0 1px 0 var(--glass-highlight);
+}
+
+.settings__history button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+  border: 0;
+  font-size: 15px;
+  color: var(--color-ink);
+  background: transparent;
+  cursor: pointer;
+}
+
+.settings__history button:disabled {
+  color: var(--color-ash);
+  cursor: default;
+}
+
+.settings__title {
+  margin: 0;
+  font: 600 15px / 1 var(--font-sans);
+  color: var(--color-ink);
+}
+
+.settings__scroll {
+  flex: 1;
+  overflow-y: auto;
+}
+
+/* System Settings' rhythm: one readable column. */
+.settings__page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  max-width: calc(560px + 2 * var(--space-xl));
+  margin: 0 auto;
+  padding: var(--space-xl);
+}
+
+.settings__page .vd-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.settings__page .vd-card__header {
+  margin-bottom: 0;
+}
+
+.settings__page .vd-card > .vd-button {
+  align-self: flex-start;
+}
+
+.settings__page .vd-card--glass {
+  background: var(--glass-card);
+  box-shadow:
+    inset 0 0 0 1px var(--color-hairline),
+    inset 0 1px 0 var(--glass-highlight),
+    var(--shadow-card);
+}
+
+.settings__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.settings__status {
+  flex: none;
+  color: var(--color-mute);
+}
+
+.settings__mono {
+  color: var(--color-body);
+}
+
+.settings__muted {
+  color: var(--color-body);
+}
+
+.settings__error {
+  margin: 0;
+  color: var(--color-accent-red);
+}
+
+.settings__unlock {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.settings__link {
+  padding: 0;
+  border: 0;
+  color: var(--color-primary);
+  background: none;
+  cursor: pointer;
+}
+
+.settings__link:hover {
+  text-decoration: underline;
+}

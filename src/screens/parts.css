@@ -1,0 +1,140 @@
+.vd-ext-tile {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+  font-size: 26px;
+  color: var(--color-primary);
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow:
+    inset 0 0 0 1px var(--color-hairline),
+    inset 0 1px 0 var(--glass-highlight);
+}
+
+/* glowRing: a soft accent circle behind the tile. */
+.vd-ext-tile--glow::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: -1;
+  width: 80px;
+  height: 80px;
+  margin: -40px 0 0 -40px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-primary) 20%, transparent);
+  filter: blur(14px);
+}
+
+.vd-monogram {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-xs);
+  color: var(--color-body);
+  background: var(--glass-fill);
+  box-shadow:
+    inset 0 0 0 1px var(--color-hairline),
+    inset 0 1px 0 var(--glass-highlight);
+}
+
+.vd-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.vd-dot--green { background: var(--color-accent-green); }
+.vd-dot--red { background: var(--color-accent-red); }
+.vd-dot--ash { background: var(--color-ash); }
+
+.vd-value-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 28px;
+}
+
+.vd-value-row__lead {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  font-size: 12px;
+  color: var(--color-primary);
+}
+
+.vd-value-row__value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-ink);
+}
+
+.vd-divider {
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--color-hairline);
+}
+
+.vd-popup-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  justify-content: space-between;
+  color: var(--color-body);
+}
+
+/* The Mac menu popup: accent text on a quiet fill, up-down chevrons. */
+.vd-popup {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 70%;
+}
+
+.vd-popup select {
+  appearance: none;
+  -webkit-appearance: none;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 30px 0 var(--space-md);
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: var(--type-body);
+  text-overflow: ellipsis;
+  color: var(--color-primary);
+  background: var(--color-surface-elevated);
+  cursor: pointer;
+}
+
+.vd-popup select:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.vd-popup__chevrons {
+  position: absolute;
+  right: var(--space-sm);
+  font-size: 12px;
+  color: var(--color-body);
+  pointer-events: none;
+}
+
+@keyframes vd-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
