@@ -12,6 +12,8 @@
 pub mod config;
 #[path = "licensing/polar.rs"]
 pub mod polar;
+#[path = "licensing/quota.rs"]
+pub mod quota;
 #[path = "licensing/store.rs"]
 pub mod store;
 
@@ -23,6 +25,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime};
 
 pub use polar::{LicenseError, PolarClient, PolarLicensing};
+pub use quota::{FREE_QUOTA, FreeQuota};
 pub use store::{KeyringSecret, LicenseStore, LicenseTier, StoredKey};
 
 pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
@@ -39,6 +42,46 @@ pub struct LicenseStatus {
     pub problem: Option<String>,
     /// Where activations are freed, for the activation-limit error.
     pub portal_url: String,
+    /// Free conversions left before the paywall, and how many there were.
+    pub free_left: u32,
+    pub free_quota: u32,
+    /// The License page's first line.
+    pub summary: String,
+    /// The note by the convert field, or `None` under a Firefox license.
+    pub free_badge: Option<String>,
+    /// The paywall's heading.
+    pub paywall_title: String,
+}
+
+/// Tells a free-plan user how many free conversions remain, so the paywall
+/// isn't a surprise.
+pub fn free_badge(free_left: u32) -> String {
+    match free_left {
+        0 => "No free conversions left. Activate a license to keep going.".into(),
+        1 => "1 free conversion left".into(),
+        n => format!("{n} free conversions left"),
+    }
+}
+
+/// The paywall's heading: it only says the quota is used when it is.
+pub fn paywall_title(free_left: u32, quota: u32) -> String {
+    if free_left > 0 {
+        "Choose a license".into()
+    } else {
+        format!("You've used your {quota} free conversions")
+    }
+}
+
+/// The License page's first line: whether Firefox is unlimited here, or how
+/// many free conversions it has left.
+pub fn summary(firefox_unlimited: bool, free_left: u32, quota: u32) -> String {
+    if firefox_unlimited {
+        "Firefox is unlimited on this computer.".into()
+    } else {
+        format!(
+            "{free_left} of {quota} free conversions left. On the free plan, Viaduct removes what you convert after 7 days."
+        )
+    }
 }
 
 /// The problem shown after an offline Remove: the key is gone from this
@@ -75,6 +118,7 @@ pub struct LicenseManager {
     now: Clock,
     /// The label this computer's Polar activation goes by.
     label: String,
+    quota: FreeQuota,
     state: Mutex<State>,
 }
 
@@ -85,6 +129,7 @@ impl LicenseManager {
         benefit_ids: Vec<(LicenseTier, String)>,
         now: Clock,
         label: String,
+        quota: FreeQuota,
     ) -> Self {
         let key = store.load();
         Self {
@@ -93,6 +138,7 @@ impl LicenseManager {
             benefit_ids,
             now,
             label,
+            quota,
             state: Mutex::new(State {
                 key,
                 ..State::default()
@@ -107,13 +153,38 @@ impl LicenseManager {
     pub fn status(&self) -> LicenseStatus {
         let now = (self.now)();
         let state = self.state();
+        let firefox_unlimited = Self::unlocks_firefox(state.key.as_ref(), now);
+        let free_left = self.quota.remaining();
         LicenseStatus {
             tier: state.key.as_ref().map(|k| k.tier),
             key_hint: state.key.as_ref().map(StoredKey::masked_key),
-            firefox_unlimited: Self::unlocks_firefox(state.key.as_ref(), now),
+            firefox_unlimited,
             problem: state.problem.clone(),
             portal_url: config::PORTAL_URL.into(),
+            free_left,
+            free_quota: FREE_QUOTA,
+            summary: summary(firefox_unlimited, free_left, FREE_QUOTA),
+            free_badge: (!firefox_unlimited).then(|| free_badge(free_left)),
+            paywall_title: paywall_title(free_left, FREE_QUOTA),
         }
+    }
+
+    /// The gate a conversion checks: a Firefox license always passes, the
+    /// free plan until its conversions are spent.
+    pub fn can_convert(&self) -> bool {
+        self.firefox_unlimited() || self.quota.remaining() > 0
+    }
+
+    /// Spends one free conversion, after one went through. Does nothing
+    /// under a Firefox license.
+    pub fn spend_free_conversion(&self) {
+        if !self.firefox_unlimited() {
+            self.quota.spend();
+        }
+    }
+
+    pub fn free_conversions_used(&self) -> u32 {
+        self.quota.used()
     }
 
     /// Whether the key, while within its grace, unlocks Firefox. Read from
@@ -321,12 +392,22 @@ pub enum CheckoutSource {
     Settings,
 }
 
+/// What goes into a checkout's utm_content: free conversions spent, add-ons
+/// converted, and days since Viaduct was installed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CheckoutUsage {
+    pub free_used: u32,
+    pub installed: u32,
+    pub days: i64,
+}
+
 /// The tier's Polar checkout. The utm_* items are anonymous usage counts;
 /// Polar attaches them to the checkout's metadata, which carries over to the
 /// order. Keep this list in sync with the privacy page.
 pub fn tracked_checkout_url(
     tier: LicenseTier,
     source: CheckoutSource,
+    usage: CheckoutUsage,
     app_version: &str,
 ) -> String {
     let link = config::checkout_link(tier);
@@ -340,6 +421,15 @@ pub fn tracked_checkout_url(
     url.query_pairs_mut()
         .append_pair("utm_source", "app")
         .append_pair("utm_medium", medium)
+        .append_pair(
+            "utm_content",
+            &format!(
+                "conversions-{}_installed-{}_days-{}",
+                usage.free_used,
+                usage.installed,
+                usage.days.max(0)
+            ),
+        )
         .append_pair(
             "utm_term",
             &format!("app-{app_version}_{}", std::env::consts::OS),
@@ -393,12 +483,14 @@ pub(crate) fn start<R: Runtime>(app: &AppHandle<R>) -> SharedLicense {
         dir.join("license.json"),
         Box::new(KeyringSecret::new(app.config().identifier.clone())),
     );
+    let quota = FreeQuota::new(dir.join("free-conversions.json"));
     let license = Arc::new(LicenseManager::new(
         store,
         Box::new(PolarClient::live()),
         config::benefit_ids(),
         Arc::new(Utc::now),
         computer_name(),
+        quota,
     ));
     app.manage(license.clone());
     license
@@ -409,6 +501,34 @@ pub(crate) fn start<R: Runtime>(app: &AppHandle<R>) -> SharedLicense {
 pub fn firefox_unlimited<R: Runtime>(app: &AppHandle<R>) -> bool {
     app.try_state::<SharedLicense>()
         .is_some_and(|license| license.firefox_unlimited())
+}
+
+/// The free-plan gate the engine checks before a conversion: a Firefox
+/// license always passes, the free plan until its 2 conversions are spent.
+/// True until `free_plan::start` has loaded the license, so a conversion
+/// is never refused for want of an answer.
+pub fn can_convert<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.try_state::<SharedLicense>()
+        .is_none_or(|license| license.can_convert())
+}
+
+/// Spends one free conversion. The engine calls it after a conversion went
+/// through; it does nothing under a Firefox license.
+pub fn spend_free_conversion<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(license) = app.try_state::<SharedLicense>() {
+        license.spend_free_conversion();
+    }
+}
+
+/// Days since the app's config directory was made, standing in for the
+/// install date the way the Mac app uses its support folder's.
+fn days_installed<R: Runtime>(app: &AppHandle<R>) -> i64 {
+    app.path()
+        .app_config_dir()
+        .ok()
+        .and_then(|dir| std::fs::metadata(dir).ok()?.created().ok())
+        .and_then(|created| created.elapsed().ok())
+        .map_or(0, |age| (age.as_secs() / 86_400) as i64)
 }
 
 fn managed<R: Runtime>(app: &AppHandle<R>) -> Result<SharedLicense, String> {
@@ -441,12 +561,14 @@ pub async fn license_deactivate<R: Runtime>(app: AppHandle<R>) -> Result<(), Str
     Ok(())
 }
 
-/// `source` is "paywall" or "settings" (the default).
+/// `source` is "paywall" or "settings" (the default); `installed` is how
+/// many add-ons the window lists.
 #[tauri::command]
 pub fn checkout_url<R: Runtime>(
     app: AppHandle<R>,
     tier: String,
     source: Option<String>,
+    installed: Option<u32>,
 ) -> Result<String, String> {
     let tier =
         LicenseTier::parse(&tier).ok_or_else(|| format!("Unknown license tier \"{tier}\"."))?;
@@ -454,9 +576,15 @@ pub fn checkout_url<R: Runtime>(
         Some("paywall") => CheckoutSource::Paywall,
         _ => CheckoutSource::Settings,
     };
+    let usage = CheckoutUsage {
+        free_used: managed(&app).map_or(0, |license| license.free_conversions_used()),
+        installed: installed.unwrap_or(0),
+        days: days_installed(&app),
+    };
     Ok(tracked_checkout_url(
         tier,
         source,
+        usage,
         &app.package_info().version.to_string(),
     ))
 }
@@ -602,6 +730,7 @@ pub(crate) mod tests {
             benefit_ids(),
             Arc::new(move || t),
             "Test PC".into(),
+            FreeQuota::new(dir.join("free-conversions.json")),
         ));
         Fixture {
             license,
@@ -941,11 +1070,119 @@ pub(crate) mod tests {
 
     #[test]
     fn checkout_carries_the_usage_counts() {
-        let url = tracked_checkout_url(LicenseTier::Firefox, CheckoutSource::Paywall, "1.0.0");
+        let usage = CheckoutUsage {
+            free_used: 2,
+            installed: 5,
+            days: 9,
+        };
+        let url = tracked_checkout_url(
+            LicenseTier::Firefox,
+            CheckoutSource::Paywall,
+            usage,
+            "1.0.0",
+        );
         assert!(url.starts_with(config::checkout_link(LicenseTier::Firefox)));
         assert!(url.contains("utm_source=app"));
         assert!(url.contains("utm_medium=paywall"));
+        assert!(url.contains("utm_content=conversions-2_installed-5_days-9"));
         assert!(url.contains(&format!("utm_term=app-1.0.0_{}", std::env::consts::OS)));
+        let clock_skew = CheckoutUsage { days: -1, ..usage };
+        let url = tracked_checkout_url(
+            LicenseTier::Mixed,
+            CheckoutSource::Settings,
+            clock_skew,
+            "1.0.0",
+        );
+        assert!(url.contains("utm_medium=settings"));
+        assert!(url.contains("days-0"));
+    }
+
+    #[tokio::test]
+    async fn free_quota_is_two_conversions() {
+        let f = checked(None, offline()).await;
+        assert_eq!(
+            (f.license.status().free_left, f.license.status().free_quota),
+            (2, 2)
+        );
+        f.license.spend_free_conversion();
+        assert_eq!(f.license.status().free_left, 1);
+        assert!(f.license.can_convert());
+        f.license.spend_free_conversion();
+        assert!(!f.license.can_convert());
+        assert_eq!(f.license.status().free_left, 0);
+    }
+
+    #[tokio::test]
+    async fn a_firefox_key_converts_without_spending() {
+        let f = checked(Some(key(LicenseTier::Firefox, now())), offline()).await;
+        f.license.spend_free_conversion();
+        f.license.spend_free_conversion();
+        f.license.spend_free_conversion();
+        assert_eq!(
+            f.license.free_conversions_used(),
+            0,
+            "an unlimited browser spends nothing"
+        );
+        assert!(f.license.can_convert());
+    }
+
+    #[tokio::test]
+    async fn a_safari_key_leaves_firefox_on_the_free_plan() {
+        let f = checked(Some(key(LicenseTier::Safari, now())), offline()).await;
+        f.license.spend_free_conversion();
+        f.license.spend_free_conversion();
+        assert!(!f.license.can_convert());
+        assert_eq!(
+            crate::free_plan::removal_date(f.license.firefox_unlimited(), now()),
+            Some(now() + day() * 7)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_stale_key_past_its_grace_falls_back_to_the_quota() {
+        let f = checked(Some(key(LicenseTier::Mixed, now() - day() * 15)), offline()).await;
+        f.license.spend_free_conversion();
+        f.license.spend_free_conversion();
+        assert!(!f.license.can_convert());
+    }
+
+    #[test]
+    fn summary_says_whether_firefox_is_unlimited() {
+        assert_eq!(
+            summary(true, 2, 2),
+            "Firefox is unlimited on this computer."
+        );
+        assert_eq!(
+            summary(false, 1, 2),
+            "1 of 2 free conversions left. On the free plan, Viaduct removes what you convert after 7 days."
+        );
+        assert_eq!(
+            summary(false, 0, 2),
+            "0 of 2 free conversions left. On the free plan, Viaduct removes what you convert after 7 days."
+        );
+    }
+
+    #[test]
+    fn badge_and_paywall_copy_match_the_mac_app() {
+        assert_eq!(free_badge(2), "2 free conversions left");
+        assert_eq!(free_badge(1), "1 free conversion left");
+        assert_eq!(
+            free_badge(0),
+            "No free conversions left. Activate a license to keep going."
+        );
+        assert_eq!(paywall_title(0, 2), "You've used your 2 free conversions");
+        assert_eq!(paywall_title(1, 2), "Choose a license");
+    }
+
+    #[tokio::test]
+    async fn a_firefox_license_hides_the_badge() {
+        let f = checked(Some(key(LicenseTier::Mixed, now())), offline()).await;
+        assert_eq!(f.license.status().free_badge, None);
+        let f = checked(None, offline()).await;
+        assert_eq!(
+            f.license.status().free_badge.as_deref(),
+            Some("2 free conversions left")
+        );
     }
 
     #[test]
