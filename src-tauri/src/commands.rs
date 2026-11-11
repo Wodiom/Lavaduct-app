@@ -1,1 +1,214 @@
-//! The #[tauri::command] surface the UI calls.
+//! The #[tauri::command] surface the UI calls, and the events it listens to:
+//! "convert-progress" with a `Progress`, "installed-changed" with no payload.
+
+use std::sync::Arc;
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Runtime, State};
+use tauri_plugin_notification::NotificationExt;
+
+use crate::convert::{AppCore, ConvertResult, Host, InstalledAddon, Progress};
+use crate::persist::agent;
+use crate::updater::{self, semver_less};
+
+pub type Core = Arc<AppCore>;
+
+/// The core's link to the app: events, notifications and the license.
+pub struct AppHost<R: Runtime>(pub AppHandle<R>);
+
+impl<R: Runtime> Host for AppHost<R> {
+    fn progress(&self, progress: &Progress) {
+        let _ = self.0.emit("convert-progress", progress);
+    }
+
+    fn installed_changed(&self) {
+        let _ = self.0.emit("installed-changed", ());
+    }
+
+    fn update_failed(&self, name: &str) {
+        // The installed version keeps working, so this is a heads-up.
+        let _ = self
+            .0
+            .notification()
+            .builder()
+            .title(format!("Couldn't update {name}"))
+            .body("The Chrome Web Store has a new version, but Viaduct couldn't convert it. The version you have still works.")
+            .show();
+    }
+
+    fn can_convert(&self) -> bool {
+        crate::license::can_convert(&self.0)
+    }
+
+    fn firefox_unlimited(&self) -> bool {
+        crate::license::firefox_unlimited(&self.0)
+    }
+
+    fn spend_free_conversion(&self) {
+        crate::license::spend_free_conversion(&self.0);
+    }
+
+    fn free_plan_changed(&self) {
+        crate::free_plan::sync(&self.0);
+    }
+}
+
+#[tauri::command]
+pub async fn convert(core: State<'_, Core>, source: String) -> Result<ConvertResult, String> {
+    core.convert(&source).await
+}
+
+#[tauri::command]
+pub fn convert_cancel(core: State<'_, Core>) {
+    core.cancel();
+}
+
+/// The last conversion's log, for Copy log and issue reports.
+#[tauri::command]
+pub fn convert_log(core: State<'_, Core>) -> Vec<String> {
+    core.log_lines()
+}
+
+#[tauri::command]
+pub async fn installed_list(core: State<'_, Core>) -> Result<Vec<InstalledAddon>, String> {
+    core.installed().await
+}
+
+/// `restart_firefox` comes after the user agreed to the restart notice.
+#[tauri::command]
+pub async fn addon_remove(core: State<'_, Core>, id: String, restart_firefox: Option<bool>) -> Result<(), String> {
+    core.remove_addon(&id, restart_firefox.unwrap_or(false)).await
+}
+
+#[tauri::command]
+pub async fn addon_update(core: State<'_, Core>, id: String) -> Result<InstalledAddon, String> {
+    core.update_addon(&id).await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FirefoxInstall {
+    binary: String,
+    channel: String,
+    version: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FirefoxProfile {
+    name: String,
+    path: String,
+    is_default: bool,
+    open: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FirefoxSetup {
+    installs: Vec<FirefoxInstall>,
+    selected: Option<String>,
+    profiles: Vec<FirefoxProfile>,
+    selected_profile: Option<String>,
+    auto_update: bool,
+}
+
+#[tauri::command]
+pub async fn firefox_setup(core: State<'_, Core>) -> Result<FirefoxSetup, String> {
+    let (installs, selected, profiles) = core.firefox_setup().await?;
+    let settings = core.settings();
+    let selected_profile = crate::persist::resolve_profile(settings.profile.as_deref(), &profiles).map(|p| p.path.clone());
+    Ok(FirefoxSetup {
+        installs: installs
+            .into_iter()
+            .map(|f| FirefoxInstall {
+                binary: f.path,
+                channel: f.channel,
+                version: f.version,
+            })
+            .collect(),
+        selected,
+        profiles: profiles
+            .into_iter()
+            .map(|p| FirefoxProfile {
+                name: p.name,
+                path: p.path,
+                is_default: p.is_default,
+                open: p.in_use,
+            })
+            .collect(),
+        selected_profile,
+        auto_update: settings.auto_update,
+    })
+}
+
+#[tauri::command]
+pub fn settings_set(
+    core: State<'_, Core>,
+    firefox: Option<String>,
+    profile: Option<String>,
+    auto_update: Option<bool>,
+) -> Result<(), String> {
+    core.set_settings(firefox, profile, auto_update)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentStatus {
+    installed: bool,
+    running: bool,
+    last_error: Option<String>,
+}
+
+#[tauri::command]
+pub async fn agent_status(core: State<'_, Core>) -> Result<AgentStatus, String> {
+    let status = core.persist.status().await.ok();
+    let (installed, missing_display) = tauri::async_runtime::spawn_blocking(|| (agent::installed(), agent::missing_display()))
+        .await
+        .map_err(|e| e.to_string())?;
+    let last_error = if missing_display {
+        Some(agent::NO_DISPLAY.to_string())
+    } else {
+        status
+            .as_ref()
+            .and_then(|s| s.profiles.iter().find_map(|p| p.last_error.clone()))
+    };
+    Ok(AgentStatus {
+        installed,
+        running: status.is_some_and(|s| s.agent.running),
+        last_error,
+    })
+}
+
+#[tauri::command]
+pub async fn agent_restart() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(agent::restart)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineStatus {
+    installed: Option<String>,
+    latest: Option<String>,
+    usable: bool,
+}
+
+#[tauri::command]
+pub async fn engine_status(core: State<'_, Core>) -> Result<EngineStatus, String> {
+    let updater = core.updater();
+    let installed = updater.installed_version().filter(|_| updater.script().is_some());
+    let latest = updater.latest_version().await.ok();
+    Ok(EngineStatus {
+        usable: installed.as_deref().is_some_and(|v| !semver_less(v, updater::MINIMUM_ENGINE)),
+        installed,
+        latest,
+    })
+}
+
+#[tauri::command]
+pub async fn engine_update(core: State<'_, Core>) -> Result<EngineStatus, String> {
+    let updater = core.updater();
+    updater.update(&mut |_: &str| {}).await?;
+    engine_status(core).await
+}
