@@ -1,0 +1,42 @@
+# Viaduct for Windows and Linux
+
+Viaduct converts Chrome extensions for Firefox and keeps them installed across
+restarts. This is the Windows and Linux app: a Tauri 2 shell (Rust) with a
+React and TypeScript interface that follows the design of Viaduct for macOS.
+It supports Firefox only.
+
+## Development
+
+Needs Node 22 or later and a Rust toolchain. On Linux, also install Tauri's
+system packages (`libwebkit2gtk-4.1-dev`, `librsvg2-dev`, `libxdo-dev`,
+`libssl-dev`, `libayatana-appindicator3-dev`).
+
+```sh
+npm install
+npm run tauri dev       # run the app with hot reload
+npm test                # Vitest
+cd src-tauri && cargo test
+npx tauri build --debug --no-bundle
+```
+
+The dev build serves a component gallery at `#/gallery`
+(<http://localhost:1420/#/gallery> under `npm run dev`), showing every shared
+component in light and dark.
+
+## Layout
+
+- `src-tauri/`: the Rust shell. Window chrome lives in `window.rs` (Mica on
+  Windows 11, a solid surface elsewhere).
+- `src/theme/`: design tokens from the Mac app's `DESIGN.md` (`tokens.css`),
+  the base styles, and the spring curves (`spring.ts`).
+- `src/components/`: the shared components ported from the Mac app's
+  `Theme.swift`.
+- `src/screens/`: app screens, plus the dev gallery.
+
+App icons come from `app-icon.png` (the Mac icon rendered with Icon Composer):
+`npx tauri icon app-icon.png -o src-tauri/icons`.
+
+## License
+
+PolyForm Shield 1.0.0, see `LICENSE`. Inter is under the SIL Open Font
+License, see `src/assets/fonts/OFL.txt`.
