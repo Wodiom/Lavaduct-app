@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Viaduct",
+        "width": 540,
+        "height": 600,
+        "minWidth": 540,
+        "minHeight": 600,
+        "center": true,
+        "transparent": true
+      }
+    ]
+  }
+}

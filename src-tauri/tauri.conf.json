@@ -14,8 +14,11 @@
       {
         "label": "main",
         "title": "Viaduct",
-        "width": 800,
-        "height": 600
+        "width": 540,
+        "height": 600,
+        "minWidth": 540,
+        "minHeight": 600,
+        "center": true
       }
     ],
     "security": {
