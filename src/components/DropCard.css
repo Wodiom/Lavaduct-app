@@ -80,8 +80,6 @@
 }
 
 .vd-drop-glyph svg {
-  /* The knob sits on the right; nudge so the body is what's centred. */
-  transform: translateX(2px);
   opacity: 0.92;
 }
 

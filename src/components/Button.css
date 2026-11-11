@@ -22,6 +22,11 @@
   opacity: 0.4;
 }
 
+/* The Mac primary style has no disabled look of its own: it stays teal. */
+.vd-button--primary:disabled {
+  opacity: 1;
+}
+
 .vd-button:active:not(:disabled) {
   transform: scale(0.97);
 }

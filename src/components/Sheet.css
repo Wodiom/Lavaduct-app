@@ -5,7 +5,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: 48px var(--space-lg) var(--space-lg);
+  padding: var(--space-lg);
   overflow-y: auto;
   background: var(--color-scrim);
   animation: vd-sheet-fade var(--duration-fade) var(--ease-fade);
@@ -26,7 +26,10 @@
   outline: none;
 }
 
+/* Centred over the window like a macOS 26 sheet; auto margins keep a tall
+   one scrollable from its top instead of clipping it. */
 .vd-sheet-backdrop > .vd-sheet {
+  margin: auto 0;
   animation: vd-sheet-in var(--duration-settle) var(--ease-settle);
 }
 
