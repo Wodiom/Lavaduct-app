@@ -29,12 +29,12 @@ const pinnedDark = declarations(block('[data-theme="dark"] {'));
 const shared = declarations(block(":root {", css.lastIndexOf(":root {", css.indexOf("--font-sans:"))));
 const linear = declarations(block(":root {", css.indexOf("@supports (transition-timing-function: linear(0, 1))")));
 
-// DESIGN.md's color table, light | dark.
+// The colors Theme.swift ships, light | dark (its accent and wash supersede DESIGN.md's).
 const designColors: Record<string, [string, string]> = {
-  primary: ["#12a594", "#2dd4bf"],
-  "primary-pressed": ["#0e8174", "#14b8a6"],
-  "on-primary": ["#ffffff", "#04201c"],
-  "accent-teal": ["#12a594", "#2dd4bf"],
+  primary: ["#16746f", "#21af9f"],
+  "primary-pressed": ["#0f5551", "#1b958a"],
+  "on-primary": ["#ffffff", "#0a1a1e"],
+  "accent-teal": ["#16746f", "#21af9f"],
   canvas: ["#f5f5f7", "#1a1a1c"],
   surface: ["#ffffff", "#222225"],
   "surface-elevated": ["#f0f0f2", "#2a2a2e"],
@@ -50,12 +50,12 @@ const designColors: Record<string, [string, string]> = {
   "accent-green": ["#1a9d5a", "#30d158"],
   "accent-red": ["#e5484d", "#ff6369"],
   "accent-yellow": ["#d4a017", "#ffc53d"],
-  "wash-start": ["#5eead4", "#5eead4"],
-  "wash-end": ["#0e8174", "#14b8a6"],
+  "wash-start": ["#5fcec0", "#5fcec0"],
+  "wash-end": ["#16746f", "#136c68"],
 };
 
 describe("tokens.css", () => {
-  it("has every DESIGN.md color as a light and dark pair", () => {
+  it("has every shipping color as a light and dark pair", () => {
     for (const [name, [lightValue, darkValue]] of Object.entries(designColors)) {
       expect(light.get(`--color-${name}`), `light ${name}`).toBe(lightValue);
       expect(mediaDark.get(`--color-${name}`), `dark ${name}`).toBe(darkValue);
