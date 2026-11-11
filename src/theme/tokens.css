@@ -1,0 +1,219 @@
+/*
+ * Viaduct design tokens, ported from viaduct-app's DESIGN.md and Theme.swift.
+ *
+ * Every color is an adaptive light | dark pair. The page follows the system
+ * through prefers-color-scheme; [data-theme="light"] and [data-theme="dark"]
+ * pin a subtree to one appearance (the dev gallery shows both side by side).
+ * The dark values appear twice, once per selector; tokens.test.ts keeps the
+ * copies identical.
+ */
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  src: url("../assets/fonts/InterVariable.woff2") format("woff2");
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Brand accent: the icon's teal, the one hue. */
+  --color-primary: #12a594;
+  --color-primary-pressed: #0e8174;
+  --color-on-primary: #ffffff;
+  --color-accent-teal: #12a594;
+
+  /* Surface ladder: canvas → surface → elevated → card. */
+  --color-canvas: #f5f5f7;
+  --color-surface: #ffffff;
+  --color-surface-elevated: #f0f0f2;
+  --color-surface-card: #eaeaec;
+
+  /* Hairlines. */
+  --color-hairline: rgb(0 0 0 / 0.1);
+  --color-hairline-soft: rgb(0 0 0 / 0.05);
+  --color-hairline-strong: rgb(0 0 0 / 0.18);
+
+  /* Text. */
+  --color-ink: #1d1d1f;
+  --color-body: #3a3a3c;
+  --color-mute: #6e6e73;
+  --color-ash: #9a9aa0;
+  --color-stone: #bfbfc4;
+
+  /* Status. Green is success and progress only. */
+  --color-accent-green: #1a9d5a;
+  --color-accent-red: #e5484d;
+  --color-accent-yellow: #d4a017;
+
+  /* Brand wash behind the icon glow. */
+  --color-wash-start: #5eead4;
+  --color-wash-end: #0e8174;
+
+  /* Glass: the ultraThinMaterial fallback from Theme.swift, as CSS. */
+  --glass-fill: rgb(244 244 246 / 0.72);
+  --glass-highlight: rgb(255 255 255 / 0.6);
+
+  /* Behind a sheet. */
+  --color-scrim: rgb(0 0 0 / 0.22);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    --color-primary: #2dd4bf;
+    --color-primary-pressed: #14b8a6;
+    --color-on-primary: #04201c;
+    --color-accent-teal: #2dd4bf;
+
+    --color-canvas: #1a1a1c;
+    --color-surface: #222225;
+    --color-surface-elevated: #2a2a2e;
+    --color-surface-card: #323237;
+
+    --color-hairline: rgb(255 255 255 / 0.1);
+    --color-hairline-soft: rgb(255 255 255 / 0.05);
+    --color-hairline-strong: rgb(255 255 255 / 0.18);
+
+    --color-ink: #f5f5f7;
+    --color-body: #d4d4d8;
+    --color-mute: #98989f;
+    --color-ash: #68686e;
+    --color-stone: #49494e;
+
+    --color-accent-green: #30d158;
+    --color-accent-red: #ff6369;
+    --color-accent-yellow: #ffc53d;
+
+    --color-wash-start: #5eead4;
+    --color-wash-end: #14b8a6;
+
+    --glass-fill: rgb(50 50 55 / 0.62);
+    --glass-highlight: rgb(255 255 255 / 0.14);
+
+    --color-scrim: rgb(0 0 0 / 0.45);
+  }
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-primary: #2dd4bf;
+  --color-primary-pressed: #14b8a6;
+  --color-on-primary: #04201c;
+  --color-accent-teal: #2dd4bf;
+
+  --color-canvas: #1a1a1c;
+  --color-surface: #222225;
+  --color-surface-elevated: #2a2a2e;
+  --color-surface-card: #323237;
+
+  --color-hairline: rgb(255 255 255 / 0.1);
+  --color-hairline-soft: rgb(255 255 255 / 0.05);
+  --color-hairline-strong: rgb(255 255 255 / 0.18);
+
+  --color-ink: #f5f5f7;
+  --color-body: #d4d4d8;
+  --color-mute: #98989f;
+  --color-ash: #68686e;
+  --color-stone: #49494e;
+
+  --color-accent-green: #30d158;
+  --color-accent-red: #ff6369;
+  --color-accent-yellow: #ffc53d;
+
+  --color-wash-start: #5eead4;
+  --color-wash-end: #14b8a6;
+
+  --glass-fill: rgb(50 50 55 / 0.62);
+  --glass-highlight: rgb(255 255 255 / 0.14);
+
+  --color-scrim: rgb(0 0 0 / 0.45);
+}
+
+:root {
+  /* Typography: Inter stands in for SF Pro at the same scale. Tracking is
+     in points on macOS, so it carries over as px. */
+  --font-sans: "Inter", system-ui, "Segoe UI", "Cantarell", "Ubuntu", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "Consolas", "DejaVu Sans Mono", "Liberation Mono", monospace;
+
+  --type-display-xl: 700 40px / 1.15 var(--font-sans);
+  --type-display-xl-tracking: 0.2px;
+  --type-display-lg: 600 30px / 1.2 var(--font-sans);
+  --type-display-lg-tracking: 0;
+  --type-heading-xl: 600 22px / 1.25 var(--font-sans);
+  --type-heading-xl-tracking: 0.2px;
+  --type-heading-md: 600 18px / 1.3 var(--font-sans);
+  --type-heading-md-tracking: 0.2px;
+  --type-heading-sm: 500 16px / 1.35 var(--font-sans);
+  --type-heading-sm-tracking: 0.1px;
+  --type-body-lg: 400 16px / 1.45 var(--font-sans);
+  --type-body-lg-tracking: 0;
+  --type-body: 400 14px / 1.45 var(--font-sans);
+  --type-body-tracking: 0;
+  --type-body-strong: 500 14px / 1.45 var(--font-sans);
+  --type-body-strong-tracking: 0;
+  --type-caption: 400 12px / 1.4 var(--font-sans);
+  --type-caption-tracking: 0.3px;
+  --type-button: 500 13px / 1 var(--font-sans);
+  --type-button-tracking: 0.1px;
+  --type-mono: 400 12px / 1.4 var(--font-mono);
+  --type-mono-tracking: 0;
+
+  /* Spacing. */
+  --space-xxs: 2px;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 24px;
+  --space-xxl: 32px;
+  --space-section: 96px;
+
+  /* Radii. */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 16px;
+  --radius-full: 9999px;
+
+  /* Layout. */
+  --content-max-width: 440px;
+  --control-height: 36px;
+  --field-height: 32px;
+  --glass-blur: blur(24px) saturate(180%);
+
+  /* Motion. Springs from DESIGN.md, sampled by src/theme/spring.ts. The
+     cubic-bezier values are a near fallback for engines without linear(). */
+  --ease-snappy: cubic-bezier(0.3, 1.25, 0.55, 1);
+  --duration-snappy: 350ms;
+  --ease-settle: cubic-bezier(0.3, 1.1, 0.5, 1);
+  --duration-settle: 450ms;
+  --ease-toggle: cubic-bezier(0.3, 1.25, 0.55, 1);
+  --duration-toggle: 390ms;
+  --ease-fade: cubic-bezier(0.42, 0, 0.58, 1);
+  --duration-fade: 150ms;
+  --pulse-period: 1.2s;
+  --shine-period: 1.6s;
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --ease-snappy: linear(0, 0.07, 0.226, 0.408, 0.581, 0.726, 0.839, 0.92, 0.974, 1.005, 1.022, 1.028, 1.028, 1.024, 1.019, 1.014, 1.009, 1.006, 1.003, 1.001, 1, 1, 0.999, 0.999, 1);
+    --ease-settle: linear(0, 0.062, 0.202, 0.366, 0.526, 0.664, 0.776, 0.861, 0.922, 0.964, 0.99, 1.005, 1.012, 1.015, 1.015, 1.013, 1.01, 1.008, 1.006, 1.004, 1.002, 1.001, 1.001, 1, 1);
+    --ease-toggle: linear(0, 0.068, 0.219, 0.397, 0.568, 0.714, 0.828, 0.911, 0.967, 1.001, 1.02, 1.027, 1.028, 1.025, 1.02, 1.015, 1.011, 1.007, 1.004, 1.002, 1.001, 1, 0.999, 0.999, 1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-snappy: 0ms;
+    --duration-settle: 0ms;
+    --duration-toggle: 0ms;
+  }
+}

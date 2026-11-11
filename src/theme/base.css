@@ -1,0 +1,66 @@
+/* Page base and the type scale as classes. Depends on tokens.css. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font: var(--type-body);
+  letter-spacing: var(--type-body-tracking);
+  color: var(--color-body);
+  background: var(--color-canvas);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+/* Windows 11: the window draws Mica, so the canvas lets it through. */
+html[data-material="mica"] body {
+  background: transparent;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.type-display-xl { font: var(--type-display-xl); letter-spacing: var(--type-display-xl-tracking); color: var(--color-ink); }
+.type-display-lg { font: var(--type-display-lg); letter-spacing: var(--type-display-lg-tracking); color: var(--color-ink); }
+.type-heading-xl { font: var(--type-heading-xl); letter-spacing: var(--type-heading-xl-tracking); color: var(--color-ink); }
+.type-heading-md { font: var(--type-heading-md); letter-spacing: var(--type-heading-md-tracking); color: var(--color-ink); }
+.type-heading-sm { font: var(--type-heading-sm); letter-spacing: var(--type-heading-sm-tracking); color: var(--color-ink); }
+.type-body-lg { font: var(--type-body-lg); letter-spacing: var(--type-body-lg-tracking); }
+.type-body { font: var(--type-body); letter-spacing: var(--type-body-tracking); }
+.type-body-strong { font: var(--type-body-strong); letter-spacing: var(--type-body-strong-tracking); }
+.type-caption { font: var(--type-caption); letter-spacing: var(--type-caption-tracking); color: var(--color-mute); }
+.type-button { font: var(--type-button); letter-spacing: var(--type-button-tracking); }
+.type-mono { font: var(--type-mono); letter-spacing: var(--type-mono-tracking); font-variant-numeric: tabular-nums; }
+
+/* Liquid Glass, as Theme.swift's pre-Tahoe fallback draws it: a blurred
+   translucent fill and a top-edge highlight in place of refraction. */
+.glass {
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
