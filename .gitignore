@@ -27,3 +27,7 @@ dist-ssr
 .omp/
 .claude/
 docs/superpowers/
+
+# Bundled runtime: scripts/fetch-node.mjs and scripts/bundle-persist.mjs write these
+src-tauri/resources/node/
+src-tauri/resources/firefox/
