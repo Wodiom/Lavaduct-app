@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "Hello Viaduct",
+  "version": "1.0.0",
+  "description": "A tiny Chrome extension the end-to-end check converts into Firefox.",
+  "permissions": ["storage"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [{ "matches": ["https://example.com/*"], "js": ["content.js"] }]
+}
