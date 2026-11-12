@@ -83,7 +83,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: magicelk235/lavaduct-persist
-          ref: firefox-tiers
+          ref: cross-platform
           token: ${{ secrets.PERSIST_REPO_TOKEN }}
           path: .persist
 
