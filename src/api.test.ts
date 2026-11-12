@@ -22,6 +22,8 @@ describe("createTauriApi", () => {
     await api.checkoutUrl("mixed", "paywall", 3);
     await api.licenseActivate("KEY");
     await api.settingsSet({ profile: "/p" });
+    await api.appUpdateCheck();
+    await api.appUpdateInstall();
     expect(invoke.mock.calls).toEqual([
       ["convert", { source: "/tmp/x.crx" }],
       ["addon_remove", { id: "a@b", restartFirefox: true }],
@@ -30,6 +32,8 @@ describe("createTauriApi", () => {
       ["license_activate", { key: "KEY" }],
       // Every setting is an Option on the Rust side; unset ones go as null.
       ["settings_set", { firefox: null, profile: "/p", autoUpdate: null }],
+      ["app_update_check", undefined],
+      ["app_update_install", undefined],
     ]);
   });
 

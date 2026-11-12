@@ -1,9 +1,12 @@
 import {
+  APP_UP_TO_DATE,
   CANCELLED,
   FIREFOX_RESTART,
   FREE_LIMIT,
   type AgentStatus,
   type Api,
+  type AppUpdate,
+  type AppUpdateProgress,
   type ConvertProgress,
   type ConvertResult,
   type EngineStatus,
@@ -26,6 +29,8 @@ import {
  *   empty      nothing converted yet, no license
  *   nofirefox  as free, with no Firefox found
  *   noengine   the converter engine still has to download
+ *
+ * `&update` makes a newer Viaduct available to the App updates row.
  *
  * A source containing "fail" fails the way an outdated engine does, and one
  * containing "hold" stops partway so the converting card stays up.
@@ -124,6 +129,11 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
   const progressHandlers = new Set<(p: ConvertProgress) => void>();
   const changedHandlers = new Set<() => void>();
   const warningHandlers = new Set<(w: FreePlanWarning) => void>();
+  const updateHandlers = new Set<(u: AppUpdate) => void>();
+  const updateProgressHandlers = new Set<(p: AppUpdateProgress) => void>();
+  let appUpdate: AppUpdate | null = new URLSearchParams(window.location.search).has("update")
+    ? { version: "0.2.0", currentVersion: "0.1.0", notes: "Faster conversions.", date: "2026-11-10T09:00:00Z" }
+    : null;
   let cancelRun: (() => void) | null = null;
   let log: string[] = [];
 
@@ -245,11 +255,28 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
       await wait(300);
       license = free(0);
     },
+    appUpdateCheck: async () => {
+      await wait(600);
+      if (appUpdate) updateHandlers.forEach((h) => h({ ...appUpdate! }));
+      return appUpdate ? { ...appUpdate } : null;
+    },
+    async appUpdateInstall() {
+      if (!appUpdate) throw new Error(APP_UP_TO_DATE);
+      const total = 18_000_000;
+      for (let downloaded = 0; downloaded <= total; downloaded += 3_000_000) {
+        updateProgressHandlers.forEach((h) => h({ downloaded, total }));
+        await wait(250);
+      }
+      // The real app relaunches here; the mock just stops having an update.
+      appUpdate = null;
+    },
     checkoutUrl: async (tier, source, count) => `https://buy.polar.sh/viaduct-${tier}?source=${source}&installed=${count}`,
 
     onConvertProgress: (handler) => add(progressHandlers, handler),
     onInstalledChanged: (handler) => add(changedHandlers, handler),
     onFreePlanWarning: (handler) => add(warningHandlers, handler),
+    onAppUpdateAvailable: (handler) => add(updateHandlers, handler),
+    onAppUpdateProgress: (handler) => add(updateProgressHandlers, handler),
     onFileDrop(handler: (event: FileDropEvent) => void) {
       // A browser hands over file names, not paths; the name is enough here.
       let depth = 0;

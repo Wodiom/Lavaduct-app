@@ -1,7 +1,15 @@
 import { render } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { vi } from "vitest";
-import { ApiContext, type Api, type ConvertProgress, type InstalledAddon, type LicenseStatus } from "../api";
+import {
+  ApiContext,
+  type Api,
+  type AppUpdate,
+  type AppUpdateProgress,
+  type ConvertProgress,
+  type InstalledAddon,
+  type LicenseStatus,
+} from "../api";
 
 export const licensed: LicenseStatus = {
   tier: "firefox",
@@ -47,6 +55,8 @@ export function addon(overrides: Partial<InstalledAddon> = {}): InstalledAddon {
 export function fakeApi(overrides: Partial<Api> = {}) {
   const progress = new Set<(p: ConvertProgress) => void>();
   const changed = new Set<() => void>();
+  const updates = new Set<(u: AppUpdate) => void>();
+  const updateProgress = new Set<(p: AppUpdateProgress) => void>();
   const listen = <T,>(set: Set<T>) => (handler: T) => {
     set.add(handler);
     return Promise.resolve(() => void set.delete(handler));
@@ -80,6 +90,10 @@ export function fakeApi(overrides: Partial<Api> = {}) {
     onConvertProgress: vi.fn(listen(progress)),
     onInstalledChanged: vi.fn(listen(changed)),
     onFreePlanWarning: vi.fn(async () => () => {}),
+    appUpdateCheck: vi.fn(async () => null),
+    appUpdateInstall: vi.fn(async () => {}),
+    onAppUpdateAvailable: vi.fn(listen(updates)),
+    onAppUpdateProgress: vi.fn(listen(updateProgress)),
     onFileDrop: vi.fn(async () => () => {}),
     openUrl: vi.fn(async () => {}),
     openPath: vi.fn(async () => {}),
@@ -92,6 +106,8 @@ export function fakeApi(overrides: Partial<Api> = {}) {
     api,
     emitProgress: (p: ConvertProgress) => progress.forEach((h) => h(p)),
     emitInstalledChanged: () => changed.forEach((h) => h()),
+    emitAppUpdate: (u: AppUpdate) => updates.forEach((h) => h(u)),
+    emitAppUpdateProgress: (p: AppUpdateProgress) => updateProgress.forEach((h) => h(p)),
   };
 }
 

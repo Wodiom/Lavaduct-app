@@ -121,6 +121,24 @@ export const FIREFOX_RESTART = "Firefox will restart once. Your tabs come back."
 /** Where a Buy was clicked, reported with the checkout. */
 export type CheckoutSource = "paywall" | "settings";
 
+/** A newer Viaduct on GitHub Releases. */
+export interface AppUpdate {
+  version: string;
+  currentVersion: string;
+  notes: string | null;
+  /** RFC 3339 */
+  date: string | null;
+}
+
+export interface AppUpdateProgress {
+  /** Bytes so far. */
+  downloaded: number;
+  total: number | null;
+}
+
+/** What `app_update_install` rejects with when there's nothing to install. */
+export const APP_UP_TO_DATE = "Viaduct is up to date.";
+
 export interface FreePlanWarning {
   id: string;
   name: string;
@@ -157,10 +175,16 @@ export interface Api {
   licenseDeactivate(): Promise<void>;
   /** `installed`: how many add-ons are converted, reported with the purchase. */
   checkoutUrl(tier: LicenseTier, source: CheckoutSource, installed: number): Promise<string>;
+  /** Null when this is the newest Viaduct. */
+  appUpdateCheck(): Promise<AppUpdate | null>;
+  /** Downloads and installs the update, then relaunches. */
+  appUpdateInstall(): Promise<void>;
 
   onConvertProgress(handler: (progress: ConvertProgress) => void): Promise<Unlisten>;
   onInstalledChanged(handler: () => void): Promise<Unlisten>;
   onFreePlanWarning(handler: (warning: FreePlanWarning) => void): Promise<Unlisten>;
+  onAppUpdateAvailable(handler: (update: AppUpdate) => void): Promise<Unlisten>;
+  onAppUpdateProgress(handler: (progress: AppUpdateProgress) => void): Promise<Unlisten>;
   onFileDrop(handler: (event: FileDropEvent) => void): Promise<Unlisten>;
 
   /** A web page in the default browser. */
@@ -210,10 +234,14 @@ export function createTauriApi(): Api {
     licenseActivate: (key) => call("license_activate", { key }),
     licenseDeactivate: () => call("license_deactivate"),
     checkoutUrl: (tier, source, installed) => call("checkout_url", { tier, source, installed }),
+    appUpdateCheck: () => call("app_update_check"),
+    appUpdateInstall: () => call("app_update_install"),
 
     onConvertProgress: (handler) => subscribe("convert-progress", handler),
     onInstalledChanged: (handler) => subscribe<null>("installed-changed", () => handler()),
     onFreePlanWarning: (handler) => subscribe("free-plan-warning", handler),
+    onAppUpdateAvailable: (handler) => subscribe("app-update-available", handler),
+    onAppUpdateProgress: (handler) => subscribe("app-update-progress", handler),
     onFileDrop(handler) {
       return getCurrentWebview().onDragDropEvent(({ payload }) => {
         if (payload.type === "enter") handler({ type: "enter" });

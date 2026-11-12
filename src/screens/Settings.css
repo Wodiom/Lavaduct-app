@@ -161,6 +161,14 @@
   color: var(--color-body);
 }
 
+.settings__notes {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
 .settings__error {
   margin: 0;
   color: var(--color-accent-red);

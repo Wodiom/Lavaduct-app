@@ -1,8 +1,8 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { FIREFOX_RESTART } from "../api";
+import { APP_UP_TO_DATE, FIREFOX_RESTART } from "../api";
 import { addon, fakeApi, freePlan, licensed, profilePath, renderWith } from "../test/fakeApi";
-import Settings, { loadedAgo } from "./Settings";
+import Settings, { downloadStatus, loadedAgo } from "./Settings";
 
 const hour = 3600 * 1000;
 
@@ -114,6 +114,65 @@ describe("Settings", () => {
     expect(within(alert).getByText(FIREFOX_RESTART)).toBeInTheDocument();
     fireEvent.click(within(alert).getByRole("button", { name: "Restart Firefox" }));
     await waitFor(() => expect(remove).toHaveBeenLastCalledWith("addon@darkreader.org", true));
+  });
+});
+
+describe("App updates", () => {
+  const update = { version: "0.2.0", currentVersion: "0.1.0", notes: "Faster conversions.", date: null };
+
+  it("shows this version and confirms when it's the newest", async () => {
+    const { api } = fakeApi();
+    renderWith(api, <Settings />);
+    expect(await screen.findByRole("heading", { name: "App updates" })).toBeInTheDocument();
+    expect(await screen.findByText("0.1.0")).toBeInTheDocument();
+    const [check] = screen.getAllByRole("button", { name: "Check for Updates" });
+    fireEvent.click(check);
+    expect(await screen.findByText("Up to date")).toBeInTheDocument();
+    expect(api.appUpdateCheck).toHaveBeenCalledOnce();
+  });
+
+  it("offers Update Now after a check finds one, and shows the download", async () => {
+    const { api, emitAppUpdateProgress } = fakeApi({
+      appUpdateCheck: vi.fn(async () => update),
+      appUpdateInstall: vi.fn(() => new Promise<void>(() => {})),
+    });
+    renderWith(api, <Settings />);
+    await screen.findByText("0.1.0");
+    fireEvent.click(screen.getAllByRole("button", { name: "Check for Updates" })[0]);
+    expect(await screen.findByText("Viaduct 0.2.0 is available. Faster conversions.")).toBeInTheDocument();
+    expect(screen.getByText("Update available")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Update Now" }));
+    expect(api.appUpdateInstall).toHaveBeenCalledOnce();
+    act(() => emitAppUpdateProgress({ downloaded: 6_000_000, total: 15_000_000 }));
+    expect(screen.getByText("Downloading… 40%")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Update Now" })).toBeDisabled();
+  });
+
+  it("picks up the shell's own check", async () => {
+    const { api, emitAppUpdate } = fakeApi();
+    renderWith(api, <Settings />);
+    await screen.findByText("0.1.0");
+    act(() => emitAppUpdate(update));
+    expect(screen.getByRole("button", { name: "Update Now" })).toBeInTheDocument();
+  });
+
+  it("goes back to up to date when there's nothing to install after all", async () => {
+    const { api, emitAppUpdate } = fakeApi({
+      appUpdateInstall: vi.fn(async () => {
+        throw new Error(APP_UP_TO_DATE);
+      }),
+    });
+    renderWith(api, <Settings />);
+    await screen.findByText("0.1.0");
+    act(() => emitAppUpdate(update));
+    fireEvent.click(screen.getByRole("button", { name: "Update Now" }));
+    expect(await screen.findByText("Up to date")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Update Now" })).toBeNull();
+  });
+
+  it("words the download without a size", () => {
+    expect(downloadStatus({ downloaded: 2_500_000, total: null })).toBe("Downloading… 2.5 MB");
+    expect(downloadStatus({ downloaded: 15, total: 10 })).toBe("Downloading… 100%");
   });
 });
 

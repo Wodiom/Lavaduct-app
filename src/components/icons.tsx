@@ -370,3 +370,13 @@ export function CheckIcon(props: IconProps) {
     </Stroke>
   );
 }
+
+/** arrow.down.app */
+export function DownloadAppIcon(props: IconProps) {
+  return (
+    <Stroke {...props}>
+      <rect x="3.5" y="3.5" width="17" height="17" rx="4" />
+      <path d="M12 7.5v8M8.6 12.4l3.4 3.4 3.4-3.4" />
+    </Stroke>
+  );
+}

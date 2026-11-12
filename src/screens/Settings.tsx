@@ -1,5 +1,15 @@
 import { useEffect, useState, type ComponentType, type SVGProps } from "react";
-import { useApi, type AgentStatus, type EngineStatus, type FirefoxSetup, type InstalledAddon, type SettingsTab } from "../api";
+import {
+  APP_UP_TO_DATE,
+  useApi,
+  type AgentStatus,
+  type AppUpdate,
+  type AppUpdateProgress,
+  type EngineStatus,
+  type FirefoxSetup,
+  type InstalledAddon,
+  type SettingsTab,
+} from "../api";
 import {
   Badge,
   BoxIcon,
@@ -9,6 +19,7 @@ import {
   ChevronRightIcon,
   ClockArrowIcon,
   CompassIcon,
+  DownloadAppIcon,
   FlameIcon,
   GearIcon,
   LadybugIcon,
@@ -21,7 +32,7 @@ import {
 } from "../components";
 import { cx } from "../components/cx";
 import { bugReport, firefoxDownloadUrl, firefoxName, osName, profileLabel } from "../copy";
-import { useInstalled, useLicense, useLoaded } from "../hooks";
+import { useEvent, useInstalled, useLicense, useLoaded } from "../hooks";
 import { LicensePage } from "./License";
 import { Divider, PopupRow, StateDot, ValueRow } from "./parts";
 import { InstalledList, profileName } from "./RecentConversions";
@@ -152,6 +163,7 @@ function GeneralPage({ installed, setup }: { installed: InstalledAddon[]; setup:
 
   return (
     <>
+      <AppUpdateCard />
       <EngineCard engine={engine.data} onChanged={() => void engine.reload()} />
       {(installed.length > 0 || agent.data?.installed) && (
         <AgentCard agent={agent.data} installed={installed} setup={setup} onChanged={() => void agent.reload()} />
@@ -162,6 +174,98 @@ function GeneralPage({ installed, setup }: { installed: InstalledAddon[]; setup:
         </Button>
       </Card>
     </>
+  );
+}
+
+/** "Downloading… 40%", or without a size, how much so far. */
+export function downloadStatus(progress: AppUpdateProgress): string {
+  if (progress.total && progress.total > 0) {
+    return `Downloading… ${Math.min(100, Math.floor((progress.downloaded / progress.total) * 100))}%`;
+  }
+  return `Downloading… ${(progress.downloaded / 1_000_000).toFixed(1)} MB`;
+}
+
+/**
+ * Settings → General → App updates: this version with Check for Updates, or
+ * Update Now once a newer one is known (from a check here or the shell's own
+ * launch check). Where Sparkle shows its windows on macOS, the row says it.
+ */
+function AppUpdateCard() {
+  const api = useApi();
+  const current = useLoaded(() => api.appVersion());
+  const [update, setUpdate] = useState<AppUpdate | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
+
+  useEvent(() => api.onAppUpdateAvailable(setUpdate), [api]);
+  useEvent(() => api.onAppUpdateProgress((p) => setStatus(downloadStatus(p))), [api]);
+
+  function upToDate() {
+    setUpdate(null);
+    setStatus("Up to date");
+    // A confirmation, not permanent chrome.
+    window.setTimeout(() => setStatus((s) => (s === "Up to date" ? null : s)), 3000);
+  }
+
+  async function check() {
+    setWorking(true);
+    setStatus("Checking…");
+    try {
+      const found = await api.appUpdateCheck();
+      if (found) {
+        setUpdate(found);
+        setStatus(null);
+      } else upToDate();
+    } catch (e) {
+      setStatus((e as Error).message);
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function install() {
+    setWorking(true);
+    setStatus("Downloading…");
+    try {
+      // Viaduct relaunches into the new version once this is done.
+      await api.appUpdateInstall();
+      setStatus("Installing…");
+    } catch (e) {
+      const message = (e as Error).message;
+      if (message === APP_UP_TO_DATE) upToDate();
+      else setStatus(message);
+      setWorking(false);
+    }
+  }
+
+  const shown = status ?? (update ? "Update available" : null);
+  return (
+    <Card glass title="App updates" symbol={<DownloadAppIcon />}>
+      <ValueRow
+        lead={<BoxIcon />}
+        trailing={
+          <>
+            {shown && <span className="settings__status type-caption">{shown}</span>}
+            {update ? (
+              <Button variant="primary" disabled={working} onClick={() => void install()}>
+                Update Now
+              </Button>
+            ) : (
+              <Button variant="tertiary" disabled={working} onClick={() => void check()}>
+                Check for Updates
+              </Button>
+            )}
+          </>
+        }
+      >
+        <span className="type-mono settings__mono">{update?.currentVersion ?? current.data ?? ""}</span>
+      </ValueRow>
+      {update && (
+        <p className="settings__notes type-caption">
+          Viaduct {update.version} is available.{update.notes ? ` ${update.notes}` : ""}
+        </p>
+      )}
+    </Card>
   );
 }
 
