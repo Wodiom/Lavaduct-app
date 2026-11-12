@@ -26,6 +26,9 @@ impl Runtime {
     /// The runtime in `resources`. A dev build that skipped fetch-node falls
     /// back to a Node on PATH, as the Mac app does with an unfetched build.
     pub fn locate(resources: Option<&Path>) -> Self {
+        // Tauri canonicalizes the exe path, so on Windows resource_dir comes
+        // back as \\?\C:\…, and Node can't load a main script from a path like that.
+        let resources = resources.map(dunce::simplified);
         let file = |rel: &str| {
             resources
                 .map(|dir| dir.join(rel))
@@ -36,7 +39,7 @@ impl Runtime {
         let npm_cli = file("node/npm/bin/npm-cli.js").or_else(|| {
             // A system Node keeps npm beside itself: lib/node_modules/npm on
             // Unix, node_modules/npm on Windows.
-            let bin = node.as_ref()?.canonicalize().ok()?.parent()?.to_path_buf();
+            let bin = dunce::canonicalize(node.as_ref()?).ok()?.parent()?.to_path_buf();
             [
                 bin.join("../lib/node_modules/npm/bin/npm-cli.js"),
                 bin.join("node_modules/npm/bin/npm-cli.js"),
@@ -385,6 +388,21 @@ mod tests {
         assert_eq!(strip_ansi("\u{1b}[1;32m✓ ok\u{1b}[39;22m"), "✓ ok");
         assert_eq!(strip_ansi("plain"), "plain");
         assert_eq!(strip_ansi("cut off \u{1b}[3"), "cut off ");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn node_runs_scripts_found_through_a_verbatim_resource_dir() {
+        let Some(node) = node() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("firefox")).unwrap();
+        std::fs::write(tmp.path().join("firefox").join("persist.mjs"), "console.log('ran')").unwrap();
+        // What Tauri's resource_dir returns on Windows.
+        let verbatim = std::fs::canonicalize(tmp.path()).unwrap();
+        assert!(verbatim.to_string_lossy().starts_with(r"\\?\"));
+        let persist = Runtime::locate(Some(&verbatim)).persist.unwrap();
+        let out = std::process::Command::new(node).arg(&persist).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "ran", "{}", String::from_utf8_lossy(&out.stderr));
     }
 
     #[tokio::test]
