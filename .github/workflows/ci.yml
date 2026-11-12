@@ -168,12 +168,14 @@ jobs:
 
       # Firefox and the agent need a display on Linux. A desktop session hands
       # its display to systemd user services; xvfb-run doesn't, so the agent's
-      # unit gets it here.
+      # unit gets it here. On Linux persist finds Firefox through PATH, which
+      # setup-firefox points at its extracted copy, not the tool-cache copy
+      # its firefox-path output names.
       - name: Convert, restart Firefox, remove (Linux)
         if: runner.os == 'Linux'
         run: >
           xvfb-run -a sh -c 'systemctl --user import-environment DISPLAY XAUTHORITY &&
-          node tests/e2e.mjs --app "$APP" --resources "$RESOURCES" --firefox "${{ steps.firefox.outputs.firefox-path }}"'
+          node tests/e2e.mjs --app "$APP" --resources "$RESOURCES" --firefox "$(command -v firefox)"'
 
       - name: Convert, restart Firefox, remove (Windows)
         if: runner.os == 'Windows'
