@@ -27,7 +27,12 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": [
+      "nsis",
+      "appimage",
+      "deb"
+    ],
+    "createUpdaterArtifacts": true,
     "category": "Utility",
     "shortDescription": "Chrome extensions in Firefox",
     "icon": [
@@ -40,6 +45,29 @@
     "resources": {
       "resources/node/": "node/",
       "resources/firefox/": "firefox/"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0"
+        ]
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA4MzRGODY0RkQ3MDk2MTYKUldRV2xuRDlaUGcwQ0hMK25mQzJYWXVhNzE2bFRtQjVqN3VYdEYrM1pjMkR3TnR3VHRJaUpmK2gK",
+      "endpoints": [
+        "https://github.com/magicelk235/viaduct-desktop/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }
