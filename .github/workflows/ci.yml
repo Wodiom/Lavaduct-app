@@ -64,7 +64,7 @@ jobs:
         with:
           repository: magicelk235/lavaduct-persist
           ref: cross-platform
-          token: ${{ secrets.PERSIST_REPO_TOKEN }}
+          ssh-key: ${{ secrets.PERSIST_DEPLOY_KEY }}
           path: .persist
 
       - name: Build persist.mjs
@@ -136,7 +136,7 @@ jobs:
         with:
           repository: magicelk235/lavaduct-persist
           ref: cross-platform
-          token: ${{ secrets.PERSIST_REPO_TOKEN }}
+          ssh-key: ${{ secrets.PERSIST_DEPLOY_KEY }}
           path: .persist
 
       - run: node scripts/bundle-persist.mjs .persist
