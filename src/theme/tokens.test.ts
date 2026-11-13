@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { springDurationMs, springLinear, springs } from "./spring";
-import css from "./tokens.css?raw";
+import raw from "./tokens.css?raw";
+
+// A Windows checkout has CRLF line endings.
+const css = raw.replace(/\r\n/g, "\n");
 
 /** The body of the first `{…}` block after `marker`. */
 function block(marker: string, from = 0): string {
