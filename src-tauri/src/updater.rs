@@ -195,8 +195,10 @@ impl Updater {
         let (Some(node), Some(npm)) = (&self.runtime.node, &self.runtime.npm_cli) else {
             return Err(INSTALL_FAILED.into());
         };
+        let cwd = self.dir.parent().unwrap_or(&self.dir);
+        std::fs::create_dir_all(cwd).map_err(|e| format!("Couldn't start npm: {e}"))?;
         let spec = Spec::node(node, npm, args)
-            .cwd(self.dir.parent().unwrap_or(&self.dir))
+            .cwd(cwd)
             .env("npm_config_update_notifier", "false")
             .env("npm_config_loglevel", "error");
         let mut stdout = String::new();
@@ -336,5 +338,20 @@ mod tests {
         assert!(!tmp.path().join("data").join("cli.work").exists());
         assert!(!tmp.path().join("data").join("cli.new").exists());
         assert_eq!(engine.update(&mut |_: &str| {}).await.unwrap(), Outcome::AlreadyCurrent);
+    }
+
+    /// On a first launch the data folder doesn't exist yet when npm is asked
+    /// for the latest version, and npm runs inside it.
+    #[tokio::test]
+    async fn npm_runs_before_the_data_folder_exists() {
+        let runtime = Runtime::locate(Some(&Path::new(env!("CARGO_MANIFEST_DIR")).join("resources")));
+        if runtime.node.is_none() || runtime.npm_cli.is_none() {
+            eprintln!("no node and npm to run; skipping");
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let engine = Updater::new(tmp.path().join("data").join("cli"), runtime);
+        let out = engine.npm(["--version"], VIEW_TIMEOUT, &mut |_| {}).await.unwrap();
+        assert!(!out.trim().is_empty());
     }
 }
