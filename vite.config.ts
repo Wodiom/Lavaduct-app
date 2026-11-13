@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { configDefaults } from "vitest/config";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import process from "node:process";
@@ -30,5 +31,7 @@ export default defineConfig(() => ({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     css: true,
+    // CI checks lavaduct-persist out into .persist to bundle it.
+    exclude: [...configDefaults.exclude, ".persist/**"],
   },
 }));
