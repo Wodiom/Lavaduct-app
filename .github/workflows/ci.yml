@@ -147,6 +147,16 @@ jobs:
         run: npx tauri build --debug --bundles ${{ matrix.bundle }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
         shell: bash
 
+      # Kept so the installer can be tried by hand on a real machine.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ runner.os }}
+          path: |
+            src-tauri/target/debug/bundle/nsis/*-setup.exe
+            src-tauri/target/debug/bundle/deb/*.deb
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Install on Linux
         if: runner.os == 'Linux'
         run: |
