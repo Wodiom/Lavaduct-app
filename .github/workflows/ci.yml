@@ -240,12 +240,19 @@ jobs:
 
       - run: node scripts/fetch-node.mjs ${{ matrix.node-target }}
 
-      - uses: actions/checkout@v4
-        with:
-          repository: magicelk235/lavaduct-persist
-          ref: cross-platform
-          ssh-key: ${{ secrets.PERSIST_DEPLOY_KEY }}
-          path: .persist
+      # actions/checkout hands the key to Windows OpenSSH, which rejects the
+      # key file's ACL on the windows-11-arm runner. Git's own ssh doesn't.
+      - name: Check out persist
+        shell: bash
+        env:
+          PERSIST_DEPLOY_KEY: ${{ secrets.PERSIST_DEPLOY_KEY }}
+        run: |
+          key="$RUNNER_TEMP/persist_key"
+          printf '%s\n' "$PERSIST_DEPLOY_KEY" > "$key"
+          chmod 600 "$key"
+          GIT_SSH_COMMAND="ssh -i '$key' -o StrictHostKeyChecking=accept-new" \
+            git clone --depth 1 -b cross-platform git@github.com:magicelk235/lavaduct-persist.git .persist
+          rm "$key"
 
       - run: node scripts/bundle-persist.mjs .persist
 
