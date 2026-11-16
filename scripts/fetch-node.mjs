@@ -3,7 +3,7 @@
 // The app runs the viaduct CLI and persist on this Node and installs the CLI
 // with this npm, so users need nothing installed.
 //
-// Usage: node scripts/fetch-node.mjs [win-x64 | linux-x64 | darwin-arm64 | darwin-x64]
+// Usage: node scripts/fetch-node.mjs [win-x64 | win-arm64 | linux-x64 | linux-arm64 | darwin-arm64 | darwin-x64]
 // The default is the machine running the script. Idempotent: a matching
 // download already in place is kept.
 import { execFileSync } from "node:child_process";
@@ -18,7 +18,9 @@ const VERSION = process.env.VIADUCT_NODE_VERSION ?? "v22.23.4";
 
 const ARCHIVES = {
   "win-x64": { file: "win-x64.zip", windows: true },
+  "win-arm64": { file: "win-arm64.zip", windows: true },
   "linux-x64": { file: "linux-x64.tar.xz", windows: false },
+  "linux-arm64": { file: "linux-arm64.tar.xz", windows: false },
   "darwin-arm64": { file: "darwin-arm64.tar.gz", windows: false },
   "darwin-x64": { file: "darwin-x64.tar.gz", windows: false },
 };

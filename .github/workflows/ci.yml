@@ -191,3 +191,73 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: node tests/e2e.mjs --app $env:APP --resources $env:RESOURCES --firefox "${{ steps.firefox.outputs.firefox-path }}"
+
+  # arm64 installers for manual testing in ARM VMs. Not shipped; the release
+  # workflow builds x64 only.
+  installers-arm64:
+    name: installer ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-11-arm
+            node-target: win-arm64
+            bundle: nsis
+          - os: ubuntu-24.04-arm
+            node-target: linux-arm64
+            bundle: deb
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            file \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            libxdo-dev
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: arm64
+
+      - run: npm ci
+
+      - run: node scripts/fetch-node.mjs ${{ matrix.node-target }}
+
+      - uses: actions/checkout@v4
+        with:
+          repository: magicelk235/lavaduct-persist
+          ref: cross-platform
+          ssh-key: ${{ secrets.PERSIST_DEPLOY_KEY }}
+          path: .persist
+
+      - run: node scripts/bundle-persist.mjs .persist
+
+      - name: Build the installer
+        run: npx tauri build --debug --bundles ${{ matrix.bundle }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
+        shell: bash
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ runner.os }}-arm64
+          path: |
+            src-tauri/target/debug/bundle/nsis/*-setup.exe
+            src-tauri/target/debug/bundle/deb/*.deb
+          if-no-files-found: error
+          retention-days: 14
