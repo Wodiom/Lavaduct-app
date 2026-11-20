@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useApi, type FirefoxSetup, type InstalledAddon, type LicenseStatus } from "../api";
 import {
   Badge,
@@ -9,7 +9,6 @@ import {
   DropGlyph,
   GearIcon,
   ProgressBar,
-  TextField,
   WarningIcon,
 } from "../components";
 import { cx } from "../components/cx";
@@ -67,8 +66,6 @@ export default function Convert() {
   });
   const setup = useLoaded<FirefoxSetup>(() => api.firefoxSetup());
   const [dragging, setDragging] = useState(false);
-  const [link, setLink] = useState("");
-  const [linkError, setLinkError] = useState<string | null>(null);
   const [warning, setWarning] = useState<{ name: string; daysLeft: number } | null>(null);
 
   const phase = state.phase;
@@ -99,18 +96,21 @@ export default function Convert() {
     if (path) choose({ value: path, name: sourceName(path), fromStore: false });
   }
 
-  function submitLink(event?: FormEvent) {
-    event?.preventDefault();
-    if (!link.trim()) return;
-    const parsed = parseStoreLink(link);
-    if (!parsed) {
-      setLinkError("That isn't a Chrome Web Store link or extension ID.");
-      return;
+  // A Chrome Web Store link pasted anywhere in the window converts it, as a
+  // drop does. Text fields keep their own paste.
+  useEffect(() => {
+    function onPaste(event: ClipboardEvent) {
+      if (!canDropRef.current) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, [contenteditable]")) return;
+      const parsed = parseStoreLink(event.clipboardData?.getData("text") ?? "");
+      if (!parsed) return;
+      event.preventDefault();
+      choose({ value: parsed.source, name: parsed.name, fromStore: true });
     }
-    setLinkError(null);
-    setLink("");
-    choose({ value: parsed.source, name: parsed.name, fromStore: true });
-  }
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, [choose]);
 
   /** Clicking the card (re)opens the picker whenever nothing is running. */
   function reselect() {
@@ -169,32 +169,6 @@ export default function Convert() {
         >
           <CardContent state={state} dragging={dragging && canDrop} onCancel={() => void cancel()} onComplete={complete} />
         </div>
-
-        {phase === "idle" && !state.preparing && (
-          <form className="convert__link" onSubmit={submitLink}>
-            <TextField
-              aria-label="Chrome Web Store link"
-              placeholder="Or paste a Chrome Web Store link"
-              value={link}
-              invalid={linkError != null}
-              onChange={(e) => {
-                setLink(e.target.value);
-                setLinkError(null);
-              }}
-              onPaste={(e) => {
-                const pasted = e.clipboardData.getData("text");
-                const parsed = parseStoreLink(pasted);
-                if (parsed) {
-                  e.preventDefault();
-                  setLink("");
-                  setLinkError(null);
-                  choose({ value: parsed.source, name: parsed.name, fromStore: true });
-                }
-              }}
-            />
-            {linkError && <p className="convert__link-error type-caption">{linkError}</p>}
-          </form>
-        )}
 
         <div className="convert__cta">
           <Cta

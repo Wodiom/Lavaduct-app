@@ -6,9 +6,7 @@
   border-radius: var(--radius-md);
   font: var(--type-body);
   color: var(--color-ink);
-  background: var(--glass-fill);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  background: var(--glass-control);
   box-shadow:
     inset 0 0 0 1px var(--color-hairline),
     inset 0 1px 0 var(--glass-highlight);

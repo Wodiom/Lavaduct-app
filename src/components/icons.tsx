@@ -16,15 +16,16 @@ function Svg({ children, ...rest }: IconProps) {
 }
 
 /**
- * puzzlepiece.extension.fill: a square body with a knob on the right and a
- * notch in the left. The body is centred; the knob overhangs the box.
+ * puzzlepiece.extension.fill: a rounded square body, a round knob on a
+ * narrow neck on the right, and a round socket cut into the left. The body
+ * is centred; the knob overhangs the box.
  */
 export function PuzzleIcon(props: IconProps) {
   return (
     <Svg overflow="visible" {...props}>
       <path
         fill="currentColor"
-        d="M4 2h15a2.5 2.5 0 0 1 2.5 2.5v4.93a2.8 2.8 0 1 1 0 5.14v4.93A2.5 2.5 0 0 1 19 22H4a2.5 2.5 0 0 1-2.5-2.5v-4.9a2.6 2.6 0 0 0 0-5.2V4.5A2.5 2.5 0 0 1 4 2z"
+        d="M4.5 2H19.5A2 2 0 0 1 21.5 4V9.92A2.81 2.81 0 1 1 21.5 12.81V20A2 2 0 0 1 19.5 22H4.5A2 2 0 0 1 2.5 20V14.32A2.94 2.94 0 1 0 2.5 10.29V4A2 2 0 0 1 4.5 2Z"
       />
     </Svg>
   );

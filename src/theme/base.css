@@ -55,12 +55,3 @@ select {
 .type-caption { font: var(--type-caption); letter-spacing: var(--type-caption-tracking); color: var(--color-mute); }
 .type-button { font: var(--type-button); letter-spacing: var(--type-button-tracking); }
 .type-mono { font: var(--type-mono); letter-spacing: var(--type-mono-tracking); font-variant-numeric: tabular-nums; }
-
-/* Liquid Glass, as Theme.swift's pre-Tahoe fallback draws it: a blurred
-   translucent fill and a top-edge highlight in place of refraction. */
-.glass {
-  background: var(--glass-fill);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  box-shadow: inset 0 1px 0 var(--glass-highlight);
-}

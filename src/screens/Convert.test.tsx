@@ -24,40 +24,43 @@ function chooseButton() {
   return buttons[buttons.length - 1];
 }
 
+function pasteIntoWindow(text: string) {
+  fireEvent.paste(document.body, { clipboardData: { getData: () => text } });
+}
+
 async function pickAndConvert() {
-  fireEvent.change(await screen.findByLabelText("Chrome Web Store link"), { target: { value: storeLink } });
-  fireEvent.submit(screen.getByLabelText("Chrome Web Store link").closest("form")!);
+  await screen.findByText("Drop extension here");
+  pasteIntoWindow(storeLink);
   fireEvent.click(await screen.findByRole("button", { name: "Convert & Install" }));
 }
 
 afterEach(() => vi.useRealTimers());
 
 describe("Convert", () => {
-  it("starts empty: the drop card, the link field and Choose extension", async () => {
+  it("starts empty: the drop card and Choose extension", async () => {
     const { api } = fakeApi();
     renderWith(api, <Convert />);
     expect(screen.getByText("Drop extension here")).toBeInTheDocument();
-    expect(screen.getByLabelText("Chrome Web Store link")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     fireEvent.click(chooseButton());
     expect(await screen.findByRole("heading", { name: "Dark Reader" })).toBeInTheDocument();
     expect(api.pickSource).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: "Convert & Install" })).toBeEnabled();
   });
 
-  it("takes a pasted store link and names the card after it", async () => {
+  it("takes a store link pasted into the window and names the card after it", async () => {
     const { api } = fakeApi();
     renderWith(api, <Convert />);
-    fireEvent.paste(screen.getByLabelText("Chrome Web Store link"), { clipboardData: { getData: () => storeLink } });
+    pasteIntoWindow(storeLink);
     expect(await screen.findByRole("heading", { name: "Dark Reader" })).toBeInTheDocument();
     expect(screen.getByText("Chrome Web Store")).toBeInTheDocument();
   });
 
-  it("refuses a link that isn't a store page", async () => {
+  it("ignores pasted text that isn't a store link", async () => {
     const { api } = fakeApi();
     renderWith(api, <Convert />);
-    fireEvent.change(screen.getByLabelText("Chrome Web Store link"), { target: { value: "https://example.com" } });
-    fireEvent.submit(screen.getByLabelText("Chrome Web Store link").closest("form")!);
-    expect(screen.getByText("That isn't a Chrome Web Store link or extension ID.")).toBeInTheDocument();
+    pasteIntoWindow("https://example.com");
+    expect(screen.getByText("Drop extension here")).toBeInTheDocument();
     expect(api.convert).not.toHaveBeenCalled();
   });
 

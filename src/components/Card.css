@@ -7,11 +7,10 @@
 
 .vd-card--glass {
   background: var(--glass-fill);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
   box-shadow:
-    inset 0 0 0 1px var(--color-hairline),
-    inset 0 1px 0 var(--glass-highlight);
+    inset 0 0 0 1px var(--glass-rim),
+    inset 0 1px 0 var(--glass-highlight),
+    var(--glass-lift);
 }
 
 .vd-card__header {
