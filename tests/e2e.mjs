@@ -25,7 +25,7 @@ if (!values.app || !values.resources) {
 }
 
 const windows = process.platform === "win32";
-const fixture = resolve(import.meta.dirname, "fixtures", "hello-viaduct");
+const fixture = resolve(import.meta.dirname, "fixtures", "hello-lavaduct");
 const node = join(values.resources, "node", windows ? "node.exe" : "node");
 const persistScript = join(values.resources, "firefox", "persist.mjs");
 for (const file of [values.app, node, persistScript]) {
