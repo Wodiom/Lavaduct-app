@@ -83,7 +83,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: magicelk235/lavaduct-persist
-          ref: cross-platform
+          ref: wodiom
           ssh-key: ${{ secrets.PERSIST_DEPLOY_KEY }}
           path: .persist
 

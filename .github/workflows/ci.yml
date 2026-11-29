@@ -63,7 +63,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: magicelk235/lavaduct-persist
-          ref: cross-platform
+          ref: wodiom
           ssh-key: ${{ secrets.PERSIST_DEPLOY_KEY }}
           path: .persist
 
@@ -135,7 +135,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: magicelk235/lavaduct-persist
-          ref: cross-platform
+          ref: wodiom
           ssh-key: ${{ secrets.PERSIST_DEPLOY_KEY }}
           path: .persist
 
@@ -251,7 +251,7 @@ jobs:
           printf '%s\n' "$PERSIST_DEPLOY_KEY" > "$key"
           chmod 600 "$key"
           GIT_SSH_COMMAND="ssh -i '$key' -o StrictHostKeyChecking=accept-new" \
-            git clone --depth 1 -b cross-platform git@github.com:magicelk235/lavaduct-persist.git .persist
+            git clone --depth 1 -b wodiom git@github.com:magicelk235/lavaduct-persist.git .persist
           rm "$key"
 
       - run: node scripts/bundle-persist.mjs .persist
