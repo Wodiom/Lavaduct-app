@@ -1,0 +1,34 @@
+name: Conversion Failure
+description: The extension failed to convert for Firefox
+labels: ["conversion-failure"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please attach or link to the Chrome extension (`.crx`, `.zip` or Chrome Web Store link) and paste the full log below.
+
+  - type: input
+    id: extension
+    attributes:
+      label: Extension
+      description: Chrome Web Store link or name + version (attach the .crx or .zip if you can)
+      placeholder: "e.g. uBlock Origin 1.59.0 / https://chromewebstore.google.com/..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: error
+    attributes:
+      label: Error output
+      description: What Lavaduct said, and the log from Copy Log
+      render: shell
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: OS & Firefox version
+      placeholder: "e.g. macOS 15.2, Firefox 146, or Windows 11, Firefox 146"
+    validations:
+      required: true

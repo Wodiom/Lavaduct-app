@@ -121,7 +121,7 @@ export function sourceName(path: string): string {
   return last.replace(/\.(crx|zip)$/i, "");
 }
 
-const issueRepo = "https://github.com/magicelk235/Viaduct-CLI/issues/new";
+const issueRepo = "https://github.com/Wodiom/Lavaduct-app/issues/new";
 
 function issueUrl(template: string, title: string, fields: Record<string, string>): string {
   const query = new URLSearchParams({ template, title });
@@ -147,7 +147,6 @@ export function conversionFailureReport(name: string, summary: string | null, ct
     .filter(Boolean)
     .join("\n");
   return issueUrl("conversion-failure.yml", `Conversion failed: ${name}`, {
-    browser: "Firefox",
     error: header,
     extension: name,
     os: `${ctx.os}, Firefox ${ctx.firefoxVersion ?? "?"}`,
@@ -157,9 +156,8 @@ export function conversionFailureReport(name: string, summary: string | null, ct
 /** IssueReport.convertedButBroken. */
 export function convertedButBrokenReport(name: string, version: string | null, ctx: ReportContext): string {
   return issueUrl("converted-but-broken.yml", `${name} doesn't work in Firefox`, {
-    browser: "Firefox",
     extension: version ? `${name} ${version}` : name,
-    "safari-version": `Firefox ${ctx.firefoxVersion ?? "?"}, ${ctx.os}`,
+    "firefox-version": `Firefox ${ctx.firefoxVersion ?? "?"}, ${ctx.os}`,
     steps: `1. Converted it with the Lavaduct app ${ctx.appVersion} (lavaduct ${ctx.engineVersion ?? "?"})\n2. Opened it in Firefox\n3. `,
   });
 }
