@@ -32,12 +32,13 @@ const pinnedDark = declarations(block('[data-theme="dark"] {'));
 const shared = declarations(block(":root {", css.lastIndexOf(":root {", css.indexOf("--font-sans:"))));
 const linear = declarations(block(":root {", css.indexOf("@supports (transition-timing-function: linear(0, 1))")));
 
-// The colors Theme.swift ships, light | dark (its accent and wash supersede DESIGN.md's).
+// The colors the app ships, light | dark: the brand accent and wash from Lavaduct's
+// arch icon, everything else as Theme.swift ships it.
 const designColors: Record<string, [string, string]> = {
-  primary: ["#16746f", "#21af9f"],
-  "primary-pressed": ["#0f5551", "#1b958a"],
-  "on-primary": ["#ffffff", "#0a1a1e"],
-  "accent-teal": ["#16746f", "#21af9f"],
+  primary: ["#c73c1a", "#ef7a3b"],
+  "primary-pressed": ["#942a10", "#cd6731"],
+  "on-primary": ["#ffffff", "#1f0a05"],
+  "accent-lava": ["#c73c1a", "#ef7a3b"],
   canvas: ["#f5f5f7", "#1a1a1c"],
   surface: ["#ffffff", "#222225"],
   "surface-elevated": ["#f0f0f2", "#2a2a2e"],
@@ -53,8 +54,8 @@ const designColors: Record<string, [string, string]> = {
   "accent-green": ["#1a9d5a", "#30d158"],
   "accent-red": ["#e5484d", "#ff6369"],
   "accent-yellow": ["#d4a017", "#ffc53d"],
-  "wash-start": ["#5fcec0", "#5fcec0"],
-  "wash-end": ["#16746f", "#136c68"],
+  "wash-start": ["#f17b3c", "#f17b3c"],
+  "wash-end": ["#c73c1a", "#ba3718"],
 };
 
 describe("tokens.css", () => {

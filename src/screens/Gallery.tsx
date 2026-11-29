@@ -22,7 +22,7 @@ const colorTokens = [
   "primary",
   "primary-pressed",
   "on-primary",
-  "accent-teal",
+  "accent-lava",
   "canvas",
   "surface",
   "surface-elevated",
@@ -194,7 +194,7 @@ function Pane({ theme }: { theme: Theme }) {
             3 days left
           </Badge>
           <Badge tone="green">ACTIVE</Badge>
-          <Badge tone="teal">FIREFOX</Badge>
+          <Badge tone="lava">FIREFOX</Badge>
           <Badge tone="neutral">FREE</Badge>
         </div>
         <div className="gallery__line">

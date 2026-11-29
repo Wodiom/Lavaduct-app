@@ -93,7 +93,7 @@
   border: 2px solid var(--color-primary);
 }
 
-/* A file over the window: teal edge, a soft teal swell, a slight lift. */
+/* A file over the window: accent edge, a soft accent swell, a slight lift. */
 .convert__card--active {
   transform: scale(1.02);
 }

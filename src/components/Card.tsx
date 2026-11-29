@@ -7,7 +7,7 @@ export interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, "title">
   glass?: boolean;
   /** Section title in heading-sm; a page's only card goes without one. */
   title?: ReactNode;
-  /** Glyph before the title, in the brand teal. */
+  /** Glyph before the title, in the brand accent. */
   symbol?: ReactNode;
   /** Trailing control in the header row. */
   accessory?: ReactNode;

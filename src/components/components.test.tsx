@@ -55,7 +55,7 @@ describe("Row", () => {
     expect(container.querySelector(".vd-row__chevron")).not.toBeNull();
   });
 
-  it("is static with a teal edge when highlighted", () => {
+  it("is static with an accent edge when highlighted", () => {
     const { container } = render(<Row title="Firefox" highlighted trailing={<Badge>ACTIVE</Badge>} />);
     expect(screen.queryByRole("button")).toBeNull();
     expect(container.querySelector(".vd-row")).toHaveClass("vd-row--card", "vd-row--highlighted");

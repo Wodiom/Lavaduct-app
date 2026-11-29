@@ -10,7 +10,7 @@ export interface RowProps {
   title: ReactNode;
   subtitle?: ReactNode;
   trailing?: ReactNode;
-  /** A card row that matters most here trades its hairline for a teal edge. */
+  /** A card row that matters most here trades its hairline for an accent edge. */
   highlighted?: boolean;
   /** Makes the whole row a button; list rows show a chevron. */
   onClick?: () => void;

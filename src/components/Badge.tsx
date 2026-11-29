@@ -3,7 +3,7 @@ import { cx } from "./cx";
 import { CheckCircleIcon, OctagonXIcon, WarningIcon } from "./icons";
 import "./Badge.css";
 
-export type BadgeTone = "green" | "red" | "yellow" | "teal" | "neutral";
+export type BadgeTone = "green" | "red" | "yellow" | "lava" | "neutral";
 
 const toneIcons = {
   green: CheckCircleIcon,

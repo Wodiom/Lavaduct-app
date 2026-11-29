@@ -22,7 +22,7 @@
   opacity: 0.4;
 }
 
-/* Disabled primary is gray, never a faded teal: that still reads as clickable. */
+/* Disabled primary is gray, never a faded accent: that still reads as clickable. */
 .vd-button--primary:disabled {
   opacity: 1;
   color: var(--color-ash);
@@ -34,7 +34,7 @@
   transform: scale(0.97);
 }
 
-/* The one primary action per screen: the teal pill, tinted glass. */
+/* The one primary action per screen: the accent pill, tinted glass. */
 .vd-button--primary {
   background: var(--color-primary);
   color: var(--color-on-primary);

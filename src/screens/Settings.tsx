@@ -478,7 +478,7 @@ function ExtensionsPage({
         </Toggle>
         {!licensed && (
           <div className="settings__unlock">
-            <Badge tone="teal">FIREFOX</Badge>
+            <Badge tone="lava">FIREFOX</Badge>
             <button type="button" className="settings__link type-caption" onClick={onUnlock}>
               Unlock with a license
             </button>
