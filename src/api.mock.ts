@@ -149,7 +149,7 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
     if (!license.firefoxUnlimited && license.freeLeft === 0) throw new Error(FREE_LIMIT);
     let cancelled = false;
     const cancelledError = new Error(CANCELLED);
-    log = [`viaduct ${source} --browser firefox`];
+    log = [`lavaduct ${source}`];
     cancelRun = () => {
       cancelled = true;
     };
@@ -180,7 +180,7 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
     emitProgress({ stage: "done", fraction: 1, message: "" });
     const name = source.split(/[\\/]/).pop()?.replace(/\.(crx|zip)$/i, "") || "Extension";
     const addon: InstalledAddon = {
-      id: `${name.toLowerCase().replace(/\W+/g, "-")}@viaduct`,
+      id: `${name.toLowerCase().replace(/\W+/g, "-")}@lavaduct`,
       name,
       version: "1.0.0",
       profilePath: setup.selectedProfile ?? "",

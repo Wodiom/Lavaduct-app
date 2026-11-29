@@ -1,4 +1,4 @@
-//! Conversion: the viaduct CLI makes a Firefox add-on from a Chrome Web Store
+//! Conversion: the lavaduct engine makes a Firefox add-on from a Chrome Web Store
 //! link or ID, or a .crx/.zip/folder, then persist keeps it in Firefox. Also
 //! the conversion history (JSON compatible with the Mac app's
 //! ConversionHistory), the Firefox settings, and the weekly store update the
@@ -101,8 +101,6 @@ pub fn output_dir(app_name: &str, root: &Path) -> PathBuf {
 pub fn convert_args(input: &Path, output_dir: &Path) -> Vec<OsString> {
     vec![
         input.as_os_str().to_owned(),
-        "--browser".into(),
-        "firefox".into(),
         "-o".into(),
         output_dir.as_os_str().to_owned(),
         "--native-hosts".into(),
@@ -711,7 +709,7 @@ impl Settings {
 
 // MARK: - What the core runs on
 
-/// Runs the viaduct CLI, behind a trait so tests can stand in a fake.
+/// Runs the lavaduct engine, behind a trait so tests can stand in a fake.
 pub trait Converter: Send + Sync + 'static {
     /// Whether the engine is installed and new enough for Firefox.
     fn engine_current(&self) -> bool;
@@ -1085,7 +1083,7 @@ impl<P: Client, C: Converter> Core<P, C> {
 
         if !self.converter.engine_current() {
             self.host.progress(&Progress::downloading("Installing the converter"));
-            self.push_log("→ Installing the viaduct engine from npm…");
+            self.push_log("→ Installing the lavaduct engine from npm…");
         }
         let mut engine_log = |line: &str| self.push_log(line);
         tokio::select! {
@@ -1109,7 +1107,7 @@ impl<P: Client, C: Converter> Core<P, C> {
         self.host.progress(&Progress::phase(Phase::Extracting));
         let args = convert_args(&input, &output_dir(&app_name, &self.paths.cache));
         self.push_log(&format!(
-            "$ viaduct {}",
+            "$ lavaduct {}",
             args.iter().map(|a| a.to_string_lossy()).collect::<Vec<_>>().join(" ")
         ));
         let mut last_error: Option<String> = None;
@@ -1608,7 +1606,7 @@ mod tests {
     fn staging_cli(code: i32) -> FakeConverter {
         FakeConverter {
             run: Box::new(move |args| {
-                write_staged_manifest(Path::new(&args[4]));
+                write_staged_manifest(Path::new(&args[2]));
                 code
             }),
             runs: Mutex::new(Vec::new()),
@@ -1637,7 +1635,7 @@ mod tests {
         let out = Path::new("/cache/Dark Reader");
         assert_eq!(
             strings(&convert_args(Path::new("/downloads/Dark Reader.crx"), out)),
-            ["/downloads/Dark Reader.crx", "--browser", "firefox", "-o", "/cache/Dark Reader", "--native-hosts", "--force"]
+            ["/downloads/Dark Reader.crx", "-o", "/cache/Dark Reader", "--native-hosts", "--force"]
         );
     }
 
@@ -2140,7 +2138,7 @@ mod tests {
     }
 
     /// The real thing on this machine: needs Firefox, network, the bundled
-    /// runtime and VIADUCT_CLI_PACK. Converts Return YouTube Dislike into a
+    /// runtime and network access to npm. Converts Return YouTube Dislike into a
     /// throwaway Firefox profile, checks persist keeps it, then removes it.
     /// Persist's state goes to a temporary folder (its agent then gets a
     /// name of its own), so the add-ons and agent of a Lavaduct already on

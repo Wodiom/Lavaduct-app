@@ -1,4 +1,4 @@
-//! Runs the bundled Node with the viaduct CLI, persist.mjs or npm, streaming
+//! Runs the bundled Node with the lavaduct engine, persist.mjs or npm, streaming
 //! their output line by line, with cancel and timeout.
 
 use std::ffi::OsString;
@@ -145,7 +145,7 @@ enum Event {
 /// Start `spec` and stream its lines, ANSI colour removed, to `on_line` in
 /// the order they arrive. Returns once the process has exited and both pipes
 /// are drained, or after it was stopped for a cancel or the timeout. A stop
-/// takes the whole process tree: the viaduct CLI runs its engine as a child.
+/// takes the whole process tree, so nothing the engine started outlives it.
 pub async fn run(spec: &Spec, watch: Watch, mut on_line: impl FnMut(Stream, &str) + Send) -> io::Result<Finished> {
     let mut command = Command::new(&spec.program);
     command
@@ -261,8 +261,8 @@ async fn collect(mut pipe: impl AsyncRead + Unpin, tx: mpsc::UnboundedSender<Eve
     let _ = tx.send(Event::Stdout(bytes));
 }
 
-/// Ask the process group to end, then force it after a grace period. The
-/// viaduct CLI passes SIGTERM on to its engine, which winds down on its own.
+/// Ask the process group to end, then force it after a grace period, so the
+/// engine gets the chance to wind down on its own.
 #[cfg(unix)]
 async fn stop_tree(child: &mut Child) {
     let Some(pid) = child.id() else { return };
@@ -456,7 +456,7 @@ mod tests {
     async fn cancel_stops_the_run_and_its_children() {
         let Some(node) = node() else { return };
         let dir = tempfile::tempdir().unwrap();
-        // Like the viaduct CLI: a parent that runs the real work as a child.
+        // A parent that runs the real work as a child.
         let cli = script(
             dir.path(),
             r#"

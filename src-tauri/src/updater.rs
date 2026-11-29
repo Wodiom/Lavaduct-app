@@ -1,10 +1,11 @@
-//! The converter engine: `@magicelk235/viaduct` installed and kept current
+//! The converter engine: `@magicelk235/lavaduct` installed and kept current
 //! with the bundled npm in the app's data folder, the way the Mac app's
-//! CLIUpdater keeps it in Application Support. Nothing ships inside the app,
-//! so a fresh install never runs an engine older than the day it was fetched.
+//! CLIUpdater keeps its CLI in Application Support. Nothing ships inside the
+//! app, so a fresh install never runs an engine older than the day it was
+//! fetched.
 //!
-//! `VIADUCT_CLI_PACK=<path to .tgz>` installs that local pack instead of the
-//! registry's latest, for development before a release is on npm.
+//! `LAVADUCT_APP_ENGINE_PACK=<path to .tgz>` installs that local pack instead
+//! of the registry's latest, for development before a release is on npm.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -14,10 +15,10 @@ use tokio::sync::RwLock;
 
 use crate::cli::{self, Ending, Runtime, Spec, Stream, Watch};
 
-const PACKAGE: &str = "@magicelk235/viaduct";
+const PACKAGE: &str = "@magicelk235/lavaduct";
 
-/// The first engine release that understands `--browser firefox`.
-pub const MINIMUM_ENGINE: &str = "2.0.0";
+/// The first engine release that converts into Ubuntu's snap Firefox.
+pub const MINIMUM_ENGINE: &str = "0.1.6";
 
 pub const ENGINE_MISSING: &str =
     "The converter engine isn't installed yet. Check your internet connection and try again.";
@@ -78,7 +79,7 @@ pub struct Updater {
 
 impl Updater {
     pub fn new(dir: PathBuf, runtime: Runtime) -> Self {
-        let pack = std::env::var_os("VIADUCT_CLI_PACK").filter(|v| !v.is_empty()).map(PathBuf::from);
+        let pack = std::env::var_os("LAVADUCT_APP_ENGINE_PACK").filter(|v| !v.is_empty()).map(PathBuf::from);
         Updater {
             dir,
             runtime,
@@ -108,7 +109,7 @@ impl Updater {
     }
 
     /// The newest version there is to install: the local pack's under
-    /// VIADUCT_CLI_PACK, else npm's `latest`.
+    /// LAVADUCT_APP_ENGINE_PACK, else npm's `latest`.
     pub async fn latest_version(&self) -> Result<String, String> {
         if let Some(pack) = &self.pack {
             return pack_version(pack).await;
@@ -169,7 +170,7 @@ impl Updater {
         ];
         self.npm(args, INSTALL_TIMEOUT, log).await?;
 
-        let package = work.join("node_modules").join("@magicelk235").join("viaduct");
+        let package = work.join("node_modules").join("@magicelk235").join("lavaduct");
         if !package.join("dist").join("cli.js").is_file() {
             return Err("Extract failed: package/dist/cli.js missing in tarball".into());
         }
@@ -267,7 +268,7 @@ mod tests {
 
     #[test]
     fn semver_compares_numerically() {
-        assert!(semver_less("1.18.1", "2.0.0"));
+        assert!(semver_less("0.1.5", "0.1.6"));
         assert!(semver_less("1.9.0", "1.10.0"));
         assert!(!semver_less("2.0.0", "2.0.0"));
         assert!(!semver_less("2.0.1", "2.0.0"));
@@ -278,11 +279,11 @@ mod tests {
 
     #[test]
     fn the_gate_says_why_firefox_cant_convert_yet() {
-        assert_eq!(engine_gate(Some("2.0.0"), false), Ok(()));
-        assert_eq!(engine_gate(Some("2.1.0"), true), Ok(()));
+        assert_eq!(engine_gate(Some("0.1.6"), false), Ok(()));
+        assert_eq!(engine_gate(Some("0.2.0"), true), Ok(()));
         assert_eq!(engine_gate(None, false), Err(ENGINE_MISSING));
-        assert_eq!(engine_gate(Some("1.18.1"), true), Err(NEWER_ENGINE_UNAVAILABLE));
-        assert_eq!(engine_gate(Some("1.18.1"), false), Err(NEWER_ENGINE_OFFLINE));
+        assert_eq!(engine_gate(Some("0.1.5"), true), Err(NEWER_ENGINE_UNAVAILABLE));
+        assert_eq!(engine_gate(Some("0.1.5"), false), Err(NEWER_ENGINE_OFFLINE));
         assert_eq!(
             NEWER_ENGINE_UNAVAILABLE,
             "Firefox needs a newer converter than Lavaduct can get right now. Try again later."
@@ -312,11 +313,11 @@ mod tests {
         std::fs::create_dir_all(src.join("dist")).unwrap();
         std::fs::write(
             src.join("package.json"),
-            r#"{"name":"@magicelk235/viaduct","version":"2.0.3","bin":{"viaduct":"dist/cli.js"}}"#,
+            r#"{"name":"@magicelk235/lavaduct","version":"0.1.9","bin":{"lavaduct":"dist/cli.js"}}"#,
         )
         .unwrap();
-        std::fs::write(src.join("dist").join("cli.js"), "console.log('fake viaduct')\n").unwrap();
-        let pack = tmp.path().join("viaduct-2.0.3.tgz");
+        std::fs::write(src.join("dist").join("cli.js"), "console.log('fake lavaduct')\n").unwrap();
+        let pack = tmp.path().join("lavaduct-0.1.9.tgz");
         let status = std::process::Command::new("tar")
             .arg("-czf")
             .arg(&pack)
@@ -329,11 +330,11 @@ mod tests {
 
         let mut engine = Updater::new(tmp.path().join("data").join("cli"), runtime);
         engine.pack = Some(pack);
-        assert_eq!(engine.latest_version().await.unwrap(), "2.0.3");
+        assert_eq!(engine.latest_version().await.unwrap(), "0.1.9");
         let mut lines = Vec::new();
         let outcome = engine.update(&mut |l: &str| lines.push(l.to_string())).await.unwrap();
         assert_eq!(outcome, Outcome::Installed, "{lines:?}");
-        assert_eq!(engine.installed_version().as_deref(), Some("2.0.3"));
+        assert_eq!(engine.installed_version().as_deref(), Some("0.1.9"));
         assert!(engine.script().is_some());
         assert!(!tmp.path().join("data").join("cli.work").exists());
         assert!(!tmp.path().join("data").join("cli.new").exists());

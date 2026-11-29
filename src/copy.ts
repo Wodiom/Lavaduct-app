@@ -142,7 +142,7 @@ export interface ReportContext {
 export function conversionFailureReport(name: string, summary: string | null, ctx: ReportContext): string {
   const header = [
     summary ? `Lavaduct said: ${summary}` : null,
-    `Lavaduct app ${ctx.appVersion} · CLI ${ctx.engineVersion ?? "?"} · Firefox`,
+    `Lavaduct app ${ctx.appVersion} · lavaduct ${ctx.engineVersion ?? "?"} · Firefox`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -160,13 +160,13 @@ export function convertedButBrokenReport(name: string, version: string | null, c
     browser: "Firefox",
     extension: version ? `${name} ${version}` : name,
     "safari-version": `Firefox ${ctx.firefoxVersion ?? "?"}, ${ctx.os}`,
-    steps: `1. Converted it with the Lavaduct app ${ctx.appVersion} (CLI ${ctx.engineVersion ?? "?"})\n2. Opened it in Firefox\n3. `,
+    steps: `1. Converted it with the Lavaduct app ${ctx.appVersion} (lavaduct ${ctx.engineVersion ?? "?"})\n2. Opened it in Firefox\n3. `,
   });
 }
 
 /** SettingsView.bugReportURL. */
 export function bugReport(ctx: ReportContext, lastError: string | null): string {
-  let body = `**What happened:**\n\n**What I expected:**\n\n---\nLavaduct app ${ctx.appVersion} · CLI ${ctx.engineVersion ?? "?"}\n${ctx.os}`;
+  let body = `**What happened:**\n\n**What I expected:**\n\n---\nLavaduct app ${ctx.appVersion} · lavaduct ${ctx.engineVersion ?? "?"}\n${ctx.os}`;
   if (lastError) body += `\n**Last error:** ${lastError}`;
   const query = new URLSearchParams({ title: "Bug: ", body });
   return `https://github.com/Wodiom/Lavaduct-app/issues/new?${query.toString()}`;

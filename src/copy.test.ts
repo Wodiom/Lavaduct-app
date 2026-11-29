@@ -71,14 +71,14 @@ describe("Mac copy", () => {
     const url = new URL(
       conversionFailureReport("C++ Helper", "Boom", {
         appVersion: "0.1.0",
-        engineVersion: "2.0.0",
+        engineVersion: "0.1.6",
         firefoxVersion: "146.0",
         os: "Linux",
       }),
     );
     expect(url.origin + url.pathname).toBe("https://github.com/magicelk235/Viaduct-CLI/issues/new");
     expect(url.searchParams.get("title")).toBe("Conversion failed: C++ Helper");
-    expect(url.searchParams.get("error")).toBe("Lavaduct said: Boom\nLavaduct app 0.1.0 · CLI 2.0.0 · Firefox");
+    expect(url.searchParams.get("error")).toBe("Lavaduct said: Boom\nLavaduct app 0.1.0 · lavaduct 0.1.6 · Firefox");
     expect(url.searchParams.get("os")).toBe("Linux, Firefox 146.0");
   });
 });

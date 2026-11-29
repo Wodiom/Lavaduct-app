@@ -1,7 +1,7 @@
 // Download the official Node.js runtime the app bundles, with its npm, into
 // src-tauri/resources/node, checked against the release's SHASUMS256.txt.
-// The app runs the viaduct CLI and persist on this Node and installs the CLI
-// with this npm, so users need nothing installed.
+// The app runs the lavaduct engine and persist on this Node and installs the
+// engine with this npm, so users need nothing installed.
 //
 // Usage: node scripts/fetch-node.mjs [win-x64 | win-arm64 | linux-x64 | linux-arm64 | darwin-arm64 | darwin-x64]
 // The default is the machine running the script. Idempotent: a matching
