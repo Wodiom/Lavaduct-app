@@ -63,7 +63,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA4MzRGODY0RkQ3MDk2MTYKUldRV2xuRDlaUGcwQ0hMK25mQzJYWXVhNzE2bFRtQjVqN3VYdEYrM1pjMkR3TnR3VHRJaUpmK2gK",
       "endpoints": [
-        "https://github.com/magicelk235/viaduct-desktop/releases/latest/download/latest.json"
+        "https://github.com/Wodiom/Lavaduct-app/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"
