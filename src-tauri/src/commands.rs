@@ -162,10 +162,14 @@ pub struct AgentStatus {
 #[tauri::command]
 pub async fn agent_status(core: State<'_, Core>) -> Result<AgentStatus, String> {
     let status = core.persist.status().await.ok();
-    let (installed, missing_display) = tauri::async_runtime::spawn_blocking(|| (agent::installed(), agent::missing_display()))
-        .await
-        .map_err(|e| e.to_string())?;
-    let last_error = if missing_display {
+    let (installed, missing_display, viaduct) = tauri::async_runtime::spawn_blocking(|| {
+        (agent::installed(), agent::missing_display(), agent::viaduct_running())
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let last_error = if viaduct {
+        Some(agent::VIADUCT_KEEPS_ADDONS.to_string())
+    } else if missing_display {
         Some(agent::NO_DISPLAY.to_string())
     } else {
         status

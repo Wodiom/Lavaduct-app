@@ -45,6 +45,11 @@ pub fn run() {
             app.manage(core.clone());
             // Loads the license before anything asks it.
             free_plan::start(app.handle(), Arc::new(FreeHistory(core.clone())));
+            #[cfg(target_os = "macos")]
+            tauri::async_runtime::spawn({
+                let core = core.clone();
+                async move { core.take_over().await }
+            });
             tauri::async_runtime::spawn(core.run_background());
             if !cfg!(debug_assertions) {
                 app_update::check_at_launch(app.handle());

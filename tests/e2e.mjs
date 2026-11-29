@@ -1,14 +1,18 @@
 // End-to-end check of a built Lavaduct: converts the fixture extension with the
 // app's headless entry into a throwaway Firefox profile, checks persist keeps
 // it, quits and reopens that Firefox and checks the agent loads it again,
-// then removes it.
+// then removes it. On macOS it first keeps a stand-in for Viaduct 1.5's Add to
+// Firefox button, which the app has to drop before its install.
 //
 // Usage: node tests/e2e.mjs --app <lavaduct-app binary> --resources <app resource dir> [--firefox <binary>]
+// On macOS the binary is Lavaduct.app/Contents/MacOS/lavaduct-app and the
+// resources Lavaduct.app/Contents/Resources.
 //
 // Persist's state goes to a temporary folder through LAVADUCT_STATE_DIR, so its
 // agent gets a name of its own and a Lavaduct already on the machine is left
 // alone. On Linux, Firefox and the agent need a display: run under xvfb-run
-// with `systemctl --user import-environment DISPLAY XAUTHORITY` first.
+// with `systemctl --user import-environment DISPLAY XAUTHORITY` first. Set
+// MOZ_HEADLESS=1 to keep every Firefox it starts off the screen.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -102,6 +106,7 @@ function openFirefox(binary) {
   spawn(binary, ["--profile", profile, "--new-instance"], { env, detached: true, stdio: "ignore" }).unref();
 }
 
+const viaductButton = "store-button@viaduct.magicelklabs.com";
 let id;
 let failed = false;
 try {
@@ -118,6 +123,14 @@ try {
       throw new Error(`e2e: persist doesn't find ${values.firefox}, so the app would pick another Firefox. It finds: ${found.join(", ")}`);
     }
   }
+  if (process.platform === "darwin") {
+    const button = join(work, "store-button");
+    mkdirSync(button);
+    const manifest = { manifest_version: 2, name: "Viaduct", version: "1.0.0", browser_specific_settings: { gecko: { id: viaductButton } } };
+    writeFileSync(join(button, "manifest.json"), JSON.stringify(manifest));
+    persist("install", button, "--profile", profile, "--no-launch");
+    console.log(`persist keeps a stand-in for Viaduct's button, ${viaductButton}`);
+  }
   const args = ["--convert", fixture, "--profile", profile];
   if (values.firefox) args.push("--firefox", values.firefox);
   console.log(`$ ${values.app} ${args.join(" ")}`);
@@ -132,6 +145,8 @@ try {
   const listed = persist("list");
   if (!listed.addons.some((a) => a.id === id)) throw new Error(`e2e: persist list doesn't have ${id}: ${JSON.stringify(listed)}`);
   console.log(`persist keeps ${id}`);
+  if (listed.addons.some((a) => a.id === viaductButton)) throw new Error(`e2e: the app left Viaduct's button kept: ${JSON.stringify(listed)}`);
+  if (process.platform === "darwin") console.log("the app dropped Viaduct's button");
 
   const firefox = values.firefox ?? persist("profiles").firefoxes.find((f) => f.channel === "release")?.path;
   if (!firefox) throw new Error("e2e: no Firefox to reopen");
@@ -163,6 +178,11 @@ try {
       failed = true;
       console.error(err.message ?? err);
     }
+  }
+  try {
+    if (persist("list").addons.some((a) => a.id === viaductButton)) persist("uninstall", viaductButton, "--profile", profile);
+  } catch (err) {
+    console.error(err.message ?? err);
   }
   if (failed) console.error(showAgentLog());
   rmSync(work, { recursive: true, force: true, maxRetries: 5 });

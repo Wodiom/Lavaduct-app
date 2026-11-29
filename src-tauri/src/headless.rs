@@ -87,6 +87,10 @@ pub fn run(request: Result<Request, String>, mut context: tauri::Context<tauri::
         Ok(path) if path.exists() => path.to_string_lossy().into_owned(),
         _ => request.source,
     };
+    // As at a windowed launch: Viaduct's add-ons first, so this install
+    // doesn't set up an agent while Viaduct's still runs them.
+    #[cfg(target_os = "macos")]
+    tauri::async_runtime::block_on(core.take_over());
     let outcome = tauri::async_runtime::block_on(core.convert(&source));
     let log = core.log_lines();
     match outcome {
