@@ -66,8 +66,11 @@ agent.
   `Theme.swift`.
 - `src/screens/`: app screens, plus the dev gallery.
 
-App icons come from `app-icon.png` (the Mac icon rendered with Icon Composer):
-`npx tauri icon app-icon.png -o src-tauri/icons`.
+App icons come from `app-icon.png`: `AppIcon.icon` (Icon Composer) exported
+with `ictool --rendition Default` at 1024 px, then shrunk to the 824 px macOS
+icon body on a transparent 1024 canvas. Regenerate the set with
+`npx tauri icon app-icon.png -o src-tauri/icons`, then delete the `android/`
+and `ios/` folders it adds.
 
 ## License
 
