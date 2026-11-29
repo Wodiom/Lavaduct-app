@@ -30,7 +30,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --draft --generate-notes --title "Viaduct ${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" --draft --generate-notes --title "Lavaduct ${GITHUB_REF_NAME#v}"
           echo "id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .id")" >> "$GITHUB_OUTPUT"
 
   build:

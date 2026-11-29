@@ -25,9 +25,9 @@ pub const INSTALL_FAILED: &str = "The converter engine could not be installed.";
 /// An update went through and npm still has nothing new enough, which no
 /// connection fixes.
 pub const NEWER_ENGINE_UNAVAILABLE: &str =
-    "Firefox needs a newer converter than Viaduct can get right now. Try again later.";
+    "Firefox needs a newer converter than Lavaduct can get right now. Try again later.";
 pub const NEWER_ENGINE_OFFLINE: &str =
-    "Firefox needs a newer converter, and Viaduct couldn't download it. Check your internet connection and try again.";
+    "Firefox needs a newer converter, and Lavaduct couldn't download it. Check your internet connection and try again.";
 
 /// npm answers a version query in seconds; an install of a few MB in minutes.
 const VIEW_TIMEOUT: Duration = Duration::from_secs(60);
@@ -285,7 +285,7 @@ mod tests {
         assert_eq!(engine_gate(Some("1.18.1"), false), Err(NEWER_ENGINE_OFFLINE));
         assert_eq!(
             NEWER_ENGINE_UNAVAILABLE,
-            "Firefox needs a newer converter than Viaduct can get right now. Try again later."
+            "Firefox needs a newer converter than Lavaduct can get right now. Try again later."
         );
     }
 

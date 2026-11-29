@@ -1,4 +1,4 @@
-//! `viaduct-desktop --convert <source> [--profile <folder>] [--firefox <binary>]`
+//! `lavaduct-app --convert <source> [--profile <folder>] [--firefox <binary>]`
 //!
 //! Converts without opening a window, through the same core, license and
 //! persist calls as the Convert screen, and prints one JSON object on stdout:
@@ -19,7 +19,7 @@ use crate::cli::Runtime;
 use crate::commands::AppHost;
 use crate::convert::{AppCore, Paths};
 
-const USAGE: &str = "usage: viaduct-desktop --convert <file, folder, store link or ID> [--profile <folder>] [--firefox <binary>]";
+const USAGE: &str = "usage: lavaduct-app --convert <file, folder, store link or ID> [--profile <folder>] [--firefox <binary>]";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Request {
@@ -68,10 +68,10 @@ pub fn run(request: Result<Request, String>, mut context: tauri::Context<tauri::
     context.config_mut().app.windows.clear();
     let app = match tauri::Builder::default().plugin(tauri_plugin_notification::init()).build(context) {
         Ok(app) => app,
-        Err(e) => return fail(&format!("Couldn't start Viaduct: {e}"), &[]),
+        Err(e) => return fail(&format!("Couldn't start Lavaduct: {e}"), &[]),
     };
     let Some(paths) = Paths::platform(&app.config().identifier) else {
-        return fail("Viaduct can't find your home folder.", &[]);
+        return fail("Lavaduct can't find your home folder.", &[]);
     };
     let runtime = Runtime::locate(app.path().resource_dir().ok().as_deref());
     let core = AppCore::new(paths, runtime, Arc::new(AppHost(app.handle().clone())));
@@ -116,7 +116,7 @@ mod tests {
     use super::*;
 
     fn parse(args: &[&str]) -> Option<Result<Request, String>> {
-        request(std::iter::once("viaduct-desktop").chain(args.iter().copied()).map(OsString::from))
+        request(std::iter::once("lavaduct-app").chain(args.iter().copied()).map(OsString::from))
     }
 
     #[test]

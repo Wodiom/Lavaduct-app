@@ -29,12 +29,12 @@ pub const CANCELLED: &str = "Conversion cancelled.";
 pub const ALREADY_RUNNING: &str = "A task is already running.";
 pub const PICK_FIRST: &str = "Pick an extension first.";
 pub const NOT_A_SOURCE: &str = "Paste a Chrome Web Store link or ID, or choose a .crx, .zip or extension folder.";
-pub const NO_FIREFOX: &str = "Viaduct adds the extension to Firefox on this computer. Get Firefox, then try again.";
+pub const NO_FIREFOX: &str = "Lavaduct adds the extension to Firefox on this computer. Get Firefox, then try again.";
 pub const STOPPED_PARTWAY: &str =
     "The conversion stopped partway through. Copy the log to see what failed, or report it.";
 pub const NOTHING_STAGED: &str =
     "The conversion finished without making the Firefox add-on. Copy the log to see what happened, or report it.";
-pub const NOT_CONVERTED_HERE: &str = "Viaduct didn't convert this add-on, so it can't update it.";
+pub const NOT_CONVERTED_HERE: &str = "Lavaduct didn't convert this add-on, so it can't update it.";
 
 /// A conversion that runs this long is stuck, not slow: the store download
 /// and a large extension take a minute or two.
@@ -42,10 +42,11 @@ const CONVERT_TIMEOUT: StdDuration = StdDuration::from_secs(30 * 60);
 
 // MARK: - Paths
 
-/// Where Viaduct keeps its files.
+/// Where Lavaduct keeps its files.
 #[derive(Clone, Debug)]
 pub struct Paths {
-    /// Settings and history: `%APPDATA%\Viaduct`, `$XDG_CONFIG_HOME/viaduct`.
+    /// Settings and history: `%APPDATA%\Lavaduct App`, `$XDG_CONFIG_HOME/lavaduct-app`.
+    /// Not plain `lavaduct`: the engine and persist keep their state there.
     pub config: PathBuf,
     /// Conversion output, one folder per extension.
     pub cache: PathBuf,
@@ -60,11 +61,11 @@ impl Paths {
     pub fn platform(identifier: &str) -> Option<Paths> {
         let (config, cache, data) = (dirs::config_dir()?, dirs::cache_dir()?, dirs::data_local_dir()?);
         let name = if cfg!(windows) {
-            "Viaduct"
+            "Lavaduct App"
         } else if cfg!(target_os = "macos") {
             identifier
         } else {
-            "viaduct"
+            "lavaduct-app"
         };
         Some(Paths {
             config: config.join(name),
@@ -762,7 +763,7 @@ impl Converter for NodeConverter {
     async fn run(&self, args: Vec<OsString>, cancel: CancellationToken, on_line: &mut (dyn FnMut(&str) + Send)) -> Result<Ending, String> {
         // No update swaps the engine while it runs.
         let _engine = self.updater.read().await;
-        let node = self.node.as_ref().ok_or("Node.js isn't bundled with this copy of Viaduct. Download Viaduct again.")?;
+        let node = self.node.as_ref().ok_or("Node.js isn't bundled with this copy of Lavaduct. Download Lavaduct again.")?;
         let script = self.updater.script().ok_or(updater::ENGINE_MISSING)?;
         // Run from the CLI folder so relative template paths resolve.
         let spec = Spec::node(node, &script, args).cwd(self.updater.dir());
@@ -2142,7 +2143,7 @@ mod tests {
     /// runtime and VIADUCT_CLI_PACK. Converts Return YouTube Dislike into a
     /// throwaway Firefox profile, checks persist keeps it, then removes it.
     /// Persist's state goes to a temporary folder (its agent then gets a
-    /// name of its own), so the add-ons and agent of a Viaduct already on
+    /// name of its own), so the add-ons and agent of a Lavaduct already on
     /// this machine are left alone.
     #[tokio::test(flavor = "multi_thread")]
     #[ignore]

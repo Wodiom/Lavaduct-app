@@ -139,7 +139,7 @@ describe("App updates", () => {
     renderWith(api, <Settings />);
     await screen.findByText("0.1.0");
     fireEvent.click(screen.getAllByRole("button", { name: "Check for Updates" })[0]);
-    expect(await screen.findByText("Viaduct 0.2.0 is available. Faster conversions.")).toBeInTheDocument();
+    expect(await screen.findByText("Lavaduct 0.2.0 is available. Faster conversions.")).toBeInTheDocument();
     expect(screen.getByText("Update available")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Update Now" }));
     expect(api.appUpdateInstall).toHaveBeenCalledOnce();

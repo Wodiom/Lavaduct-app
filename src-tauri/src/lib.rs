@@ -35,7 +35,7 @@ pub fn run() {
                 .unwrap_or(window::Material::Solid);
             app.manage(window::WindowMaterial(material));
 
-            let paths = Paths::platform(&app.config().identifier).ok_or("Viaduct can't find your home folder.")?;
+            let paths = Paths::platform(&app.config().identifier).ok_or("Lavaduct can't find your home folder.")?;
             let runtime = Runtime::locate(app.path().resource_dir().ok().as_deref());
             let core = Arc::new(AppCore::new(
                 paths,

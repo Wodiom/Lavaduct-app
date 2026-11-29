@@ -4,7 +4,7 @@ import "./BrandLockup.css";
 export function BrandLockup({ subtitle }: { subtitle?: string }) {
   return (
     <div className="vd-brand">
-      <h1 className="vd-brand__name type-heading-md">Viaduct</h1>
+      <h1 className="vd-brand__name type-heading-md">Lavaduct</h1>
       {subtitle && <p className="vd-brand__subtitle type-caption">{subtitle}</p>}
     </div>
   );

@@ -30,7 +30,7 @@ import {
  *   nofirefox  as free, with no Firefox found
  *   noengine   the converter engine still has to download
  *
- * `&update` makes a newer Viaduct available to the App updates row.
+ * `&update` makes a newer Lavaduct available to the App updates row.
  *
  * A source containing "fail" fails the way an outdated engine does, and one
  * containing "hold" stops partway so the converting card stays up.
@@ -101,7 +101,7 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
         ? `${left} free conversion${left === 1 ? "" : "s"} left`
         : "No free conversions left. Activate a license to keep going.",
     paywallTitle: left > 0 ? "Choose a license" : `You've used your ${quota} free conversions`,
-    summary: `${left} of ${quota} free conversions left. On the free plan, Viaduct removes what you convert after 7 days.`,
+    summary: `${left} of ${quota} free conversions left. On the free plan, Lavaduct removes what you convert after 7 days.`,
   });
   let license: LicenseStatus = scenario === "licensed" ? licensed("651751") : free(scenario === "spent" ? 0 : quota);
   const setup: FirefoxSetup =
@@ -169,7 +169,7 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
       if (source.includes("fail") && step.fraction >= 0.45) {
         cancelRun = null;
         log.push("error: manifest_version 3 background.service_worker needs engine >= 2.1.0");
-        throw new Error("Firefox needs a newer converter than Viaduct can get right now. Try again later.");
+        throw new Error("Firefox needs a newer converter than Lavaduct can get right now. Try again later.");
       }
       if (source.includes("hold") && step.fraction >= 0.45) {
         while (!cancelled) await wait(200);

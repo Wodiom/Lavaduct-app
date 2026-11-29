@@ -79,16 +79,16 @@ pub fn summary(firefox_unlimited: bool, free_left: u32, quota: u32) -> String {
         "Firefox is unlimited on this computer.".into()
     } else {
         format!(
-            "{free_left} of {quota} free conversions left. On the free plan, Viaduct removes what you convert after 7 days."
+            "{free_left} of {quota} free conversions left. On the free plan, Lavaduct removes what you convert after 7 days."
         )
     }
 }
 
 /// The problem shown after an offline Remove: the key is gone from this
 /// computer, but its Polar activation is still taken.
-pub const ACTIVATION_NOT_FREED: &str = "Viaduct couldn't reach Polar to free this computer's activation. You can free it from Manage Activations.";
+pub const ACTIVATION_NOT_FREED: &str = "Lavaduct couldn't reach Polar to free this computer's activation. You can free it from Manage Activations.";
 
-const UNCHECKED_TOO_LONG: &str = "Couldn't check your license key for 14 days. Viaduct checks again the next time it opens with an internet connection.";
+const UNCHECKED_TOO_LONG: &str = "Couldn't check your license key for 14 days. Lavaduct checks again the next time it opens with an internet connection.";
 
 #[derive(Default)]
 struct State {
@@ -299,7 +299,7 @@ impl LicenseManager {
         else {
             // A key for another product on the same Polar account.
             let _ = self.polar.deactivate(key, &activation.activation_id).await;
-            return Err(LicenseError::NotForViaduct);
+            return Err(LicenseError::NotForThisApp);
         };
         if !tier.unlocks_firefox() {
             let _ = self.polar.deactivate(key, &activation.activation_id).await;
@@ -393,7 +393,7 @@ pub enum CheckoutSource {
 }
 
 /// What goes into a checkout's utm_content: free conversions spent, add-ons
-/// converted, and days since Viaduct was installed.
+/// converted, and days since Lavaduct was installed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CheckoutUsage {
     pub free_used: u32,
@@ -478,7 +478,7 @@ pub(crate) fn start<R: Runtime>(app: &AppHandle<R>) -> SharedLicense {
     let dir = app
         .path()
         .app_config_dir()
-        .unwrap_or_else(|_| std::env::temp_dir().join("viaduct"));
+        .unwrap_or_else(|_| std::env::temp_dir().join("lavaduct-app"));
     let store = LicenseStore::new(
         dir.join("license.json"),
         Box::new(KeyringSecret::new(app.config().identifier.clone())),
@@ -918,7 +918,7 @@ pub(crate) mod tests {
         let f = checked(None, polar).await;
         assert_eq!(
             f.license.activate("OTHER-APP-KEY").await,
-            Err(LicenseError::NotForViaduct)
+            Err(LicenseError::NotForThisApp)
         );
         assert_eq!(*f.polar.deactivated.lock().unwrap(), ["act-x"]);
         assert_eq!(f.license.status().tier, None);
@@ -1154,11 +1154,11 @@ pub(crate) mod tests {
         );
         assert_eq!(
             summary(false, 1, 2),
-            "1 of 2 free conversions left. On the free plan, Viaduct removes what you convert after 7 days."
+            "1 of 2 free conversions left. On the free plan, Lavaduct removes what you convert after 7 days."
         );
         assert_eq!(
             summary(false, 0, 2),
-            "0 of 2 free conversions left. On the free plan, Viaduct removes what you convert after 7 days."
+            "0 of 2 free conversions left. On the free plan, Lavaduct removes what you convert after 7 days."
         );
     }
 

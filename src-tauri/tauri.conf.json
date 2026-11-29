@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Viaduct",
+  "productName": "Lavaduct",
   "version": "0.1.0",
-  "identifier": "com.magicelk235.viaduct.desktop",
+  "identifier": "com.wodiom.lavaduct",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Viaduct",
+        "title": "Lavaduct",
         "width": 540,
         "height": 600,
         "minWidth": 540,

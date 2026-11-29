@@ -47,6 +47,6 @@ execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", ["install", "--pa
 execFileSync("cargo", ["update", "--workspace", "--offline"], { cwd: join(root, "src-tauri"), stdio: "inherit" });
 
 git("add", "package.json", "package-lock.json", "src-tauri/tauri.conf.json", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock");
-git("commit", "-m", `Viaduct ${version}`);
-git("tag", "-a", `v${version}`, "-m", `Viaduct ${version}`);
+git("commit", "-m", `Lavaduct ${version}`);
+git("tag", "-a", `v${version}`, "-m", `Lavaduct ${version}`);
 console.log(`release: tagged v${version}. Push with: git push origin main v${version}`);

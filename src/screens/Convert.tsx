@@ -237,9 +237,9 @@ function CardContent({
   if (state.preparing) {
     return (
       <div className="convert__stack">
-        <span className="convert__spinner" role="progressbar" aria-label="Getting Viaduct ready" />
+        <span className="convert__spinner" role="progressbar" aria-label="Getting Lavaduct ready" />
         <div className="convert__lines">
-          <h2 className="type-heading-sm">Getting Viaduct ready</h2>
+          <h2 className="type-heading-sm">Getting Lavaduct ready</h2>
           <p className="type-caption">Downloading the converter engine. This happens once.</p>
         </div>
       </div>

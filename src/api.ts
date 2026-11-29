@@ -42,7 +42,7 @@ export interface InstalledAddon {
   profilePath: string;
   /** RFC 3339; when the agent last loaded it into Firefox. */
   lastLoad: string | null;
-  /** RFC 3339; set on the free plan, when Viaduct removes it. */
+  /** RFC 3339; set on the free plan, when Lavaduct removes it. */
   removesAt: string | null;
 }
 
@@ -121,7 +121,7 @@ export const FIREFOX_RESTART = "Firefox will restart once. Your tabs come back."
 /** Where a Buy was clicked, reported with the checkout. */
 export type CheckoutSource = "paywall" | "settings";
 
-/** A newer Viaduct on GitHub Releases. */
+/** A newer Lavaduct on GitHub Releases. */
 export interface AppUpdate {
   version: string;
   currentVersion: string;
@@ -137,7 +137,7 @@ export interface AppUpdateProgress {
 }
 
 /** What `app_update_install` rejects with when there's nothing to install. */
-export const APP_UP_TO_DATE = "Viaduct is up to date.";
+export const APP_UP_TO_DATE = "Lavaduct is up to date.";
 
 export interface FreePlanWarning {
   id: string;
@@ -175,7 +175,7 @@ export interface Api {
   licenseDeactivate(): Promise<void>;
   /** `installed`: how many add-ons are converted, reported with the purchase. */
   checkoutUrl(tier: LicenseTier, source: CheckoutSource, installed: number): Promise<string>;
-  /** Null when this is the newest Viaduct. */
+  /** Null when this is the newest Lavaduct. */
   appUpdateCheck(): Promise<AppUpdate | null>;
   /** Downloads and installs the update, then relaunches. */
   appUpdateInstall(): Promise<void>;

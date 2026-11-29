@@ -1,9 +1,9 @@
-# Viaduct for Windows and Linux
+# Lavaduct
 
-Viaduct converts Chrome extensions for Firefox and keeps them installed across
-restarts. This is the Windows and Linux app: a Tauri 2 shell (Rust) with a
+Lavaduct converts Chrome extensions for Firefox and keeps them installed across
+restarts. This is the app for Windows and Linux: a Tauri 2 shell (Rust) with a
 React and TypeScript interface that follows the design of Viaduct for macOS.
-It supports Firefox only.
+The conversion engine is [lavaduct](https://github.com/magicelk235/Lavaduct).
 
 ## Development
 

@@ -1,7 +1,7 @@
 [package]
-name = "viaduct-desktop"
+name = "lavaduct-app"
 version = "0.1.0"
-description = "Viaduct for Windows and Linux: Chrome extensions in Firefox"
+description = "Lavaduct: Chrome extensions in Firefox"
 authors = ["Yehonatan Cohen"]
 license-file = "../LICENSE"
 edition = "2024"
@@ -9,7 +9,7 @@ edition = "2024"
 [lib]
 # The `_lib` suffix keeps the lib name distinct from the bin name, which
 # otherwise collides on Windows (rust-lang/cargo#8519).
-name = "viaduct_desktop_lib"
+name = "lavaduct_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

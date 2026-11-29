@@ -1,4 +1,4 @@
-//! Updates to Viaduct itself, from the `latest.json` the release workflow
+//! Updates to Lavaduct itself, from the `latest.json` the release workflow
 //! publishes on GitHub Releases, signed with the Tauri updater key.
 //!
 //! At launch the app checks quietly and emits "app-update-available" with an
@@ -79,7 +79,7 @@ pub async fn app_update_install<R: Runtime>(app: AppHandle<R>, pending: State<'_
         Some(update) => update,
         None => {
             check(&app).await?;
-            pending.0.lock().unwrap().take().ok_or("Viaduct is up to date.")?
+            pending.0.lock().unwrap().take().ok_or("Lavaduct is up to date.")?
         }
     };
     let mut downloaded = 0u64;

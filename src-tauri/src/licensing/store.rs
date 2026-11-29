@@ -30,7 +30,7 @@ impl LicenseTier {
     }
 
     /// Whether Firefox converts without the free-plan limits under this
-    /// tier. Firefox is the only browser Viaduct converts to here.
+    /// tier. Firefox is the only browser Lavaduct converts to.
     pub fn unlocks_firefox(self) -> bool {
         matches!(self, Self::Firefox | Self::Mixed)
     }
@@ -241,7 +241,7 @@ pub(crate) mod tests {
     pub(crate) fn temp_dir() -> PathBuf {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "viaduct-licensing-{}-{}-{}",
+            "lavaduct-app-licensing-{}-{}-{}",
             std::process::id(),
             Utc::now().timestamp_nanos_opt().unwrap_or_default(),
             COUNTER.fetch_add(1, Ordering::Relaxed)

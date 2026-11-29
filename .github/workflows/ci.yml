@@ -171,7 +171,7 @@ jobs:
         run: |
           $setup = Get-ChildItem src-tauri/target/debug/bundle/nsis/*-setup.exe | Select-Object -First 1
           Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
-          $dir = Join-Path $env:LOCALAPPDATA 'Viaduct'
+          $dir = Join-Path $env:LOCALAPPDATA 'Lavaduct'
           $exe = Get-ChildItem $dir -Filter *.exe | Where-Object { $_.Name -ne 'uninstall.exe' } | Select-Object -First 1
           "APP=$($exe.FullName)" >> $env:GITHUB_ENV
           "RESOURCES=$dir" >> $env:GITHUB_ENV

@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Persist and lavaduct need >=22.13. Same pin as the Mac app's fetch-node.sh.
-const VERSION = process.env.VIADUCT_NODE_VERSION ?? "v22.23.4";
+const VERSION = process.env.LAVADUCT_APP_NODE_VERSION ?? "v22.23.4";
 
 const ARCHIVES = {
   "win-x64": { file: "win-x64.zip", windows: true },
@@ -79,7 +79,7 @@ if (actual !== expected) {
   throw new Error(`fetch-node: ${name} has SHA-256 ${actual}, but SHASUMS256.txt says ${expected}. Refusing to use it.`);
 }
 
-const work = mkdtempSync(join(tmpdir(), "viaduct-node-"));
+const work = mkdtempSync(join(tmpdir(), "lavaduct-app-node-"));
 try {
   const file = join(work, name);
   writeFileSync(file, bytes);

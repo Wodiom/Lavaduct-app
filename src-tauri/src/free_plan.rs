@@ -392,11 +392,11 @@ impl<R: Runtime> Notifier for TauriNotifier<R> {
 }
 
 /// The time removals go by. A debug build adds the
-/// VIADUCT_FREE_PLAN_CLOCK_OFFSET environment variable, in seconds, so a
+/// LAVADUCT_APP_FREE_PLAN_CLOCK_OFFSET environment variable, in seconds, so a
 /// removal can be tried without waiting a week.
 fn clock() -> Clock {
     if cfg!(debug_assertions)
-        && let Some(offset) = std::env::var("VIADUCT_FREE_PLAN_CLOCK_OFFSET")
+        && let Some(offset) = std::env::var("LAVADUCT_APP_FREE_PLAN_CLOCK_OFFSET")
             .ok()
             .and_then(|s| s.trim().parse::<i64>().ok())
     {
@@ -418,7 +418,7 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, conversions: Arc<dyn FreeConversion
     let dir = app
         .path()
         .app_config_dir()
-        .unwrap_or_else(|_| std::env::temp_dir().join("viaduct"));
+        .unwrap_or_else(|_| std::env::temp_dir().join("lavaduct-app"));
     let plan = Arc::new(FreePlan::new(
         conversions,
         license.clone(),

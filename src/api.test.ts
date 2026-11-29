@@ -38,9 +38,9 @@ describe("createTauriApi", () => {
   });
 
   it("turns Rust's Err(String) into an Error with the same words", async () => {
-    invoke.mockRejectedValue("Firefox needs a newer converter than Viaduct can get right now. Try again later.");
+    invoke.mockRejectedValue("Firefox needs a newer converter than Lavaduct can get right now. Try again later.");
     await expect(createTauriApi().convert("x")).rejects.toThrow(
-      new Error("Firefox needs a newer converter than Viaduct can get right now. Try again later."),
+      new Error("Firefox needs a newer converter than Lavaduct can get right now. Try again later."),
     );
   });
 

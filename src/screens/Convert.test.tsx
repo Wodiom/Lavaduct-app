@@ -140,7 +140,7 @@ describe("Convert", () => {
     renderWith(api, <Convert />);
     await pickAndConvert();
     act(() => emitProgress({ stage: "converting", fraction: 0.4, message: "" }));
-    const message = "Firefox needs a newer converter than Viaduct can get right now. Try again later.";
+    const message = "Firefox needs a newer converter than Lavaduct can get right now. Try again later.";
     await act(async () => run.reject(new Error(message)));
     expect(screen.getByRole("heading", { name: "Failed while converting for Firefox" })).toBeInTheDocument();
     expect(screen.getByText(message)).toBeInTheDocument();
@@ -150,7 +150,7 @@ describe("Convert", () => {
     await waitFor(() => expect(api.openUrl).toHaveBeenCalledOnce());
     const url = new URL(vi.mocked(api.openUrl).mock.calls[0][0]);
     expect(url.searchParams.get("template")).toBe("conversion-failure.yml");
-    expect(url.searchParams.get("error")).toContain(`Viaduct said: ${message}`);
+    expect(url.searchParams.get("error")).toContain(`Lavaduct said: ${message}`);
 
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(screen.getByText("Drop extension here")).toBeInTheDocument();
@@ -196,7 +196,7 @@ describe("Convert", () => {
       engineUpdate: vi.fn(() => new Promise<void>(() => {})),
     });
     renderWith(api, <Convert />);
-    expect(await screen.findByText("Getting Viaduct ready")).toBeInTheDocument();
+    expect(await screen.findByText("Getting Lavaduct ready")).toBeInTheDocument();
     expect(screen.getByText("Downloading the converter engine. This happens once.")).toBeInTheDocument();
   });
 

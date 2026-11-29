@@ -43,13 +43,13 @@ const colorTokens = [
 ];
 
 const typeScale: Array<[string, string]> = [
-  ["display-xl", "Viaduct"],
+  ["display-xl", "Lavaduct"],
   ["display-lg", "Drop an extension"],
   ["heading-xl", "Settings"],
   ["heading-md", "Firefox agent"],
   ["heading-sm", "Drop a Chrome extension"],
   ["body-lg", "Paste a Chrome Web Store link."],
-  ["body", "Viaduct keeps it in Firefox across restarts."],
+  ["body", "Lavaduct keeps it in Firefox across restarts."],
   ["body-strong", "Firefox"],
   ["caption", "Arrives the next time you open Firefox."],
   ["button", "Convert"],
@@ -176,7 +176,7 @@ function Pane({ theme }: { theme: Theme }) {
           <label className="type-body" htmlFor={`link-${theme}`}>Link</label>
           <TextField id={`link-${theme}`} placeholder="Chrome Web Store link or ID" />
           <label className="type-body" htmlFor={`key-${theme}`}>License key</label>
-          <TextField id={`key-${theme}`} mono defaultValue="VIADUCT-1A2B-3C4D-5E6F" />
+          <TextField id={`key-${theme}`} mono defaultValue="LAVADUCT-1A2B-3C4D-5E6F" />
           <label className="type-body" htmlFor={`bad-${theme}`}>Invalid</label>
           <TextField id={`bad-${theme}`} invalid defaultValue="not-a-key" />
         </div>
@@ -236,7 +236,7 @@ function Pane({ theme }: { theme: Theme }) {
 
       <Section label="Drop card">
         <DropCard empty title="Drop a Chrome extension" subtitle="A .crx, a .zip or an unpacked folder. Or paste its Chrome Web Store link." />
-        <DropCard empty active title="Drop to convert" subtitle="Viaduct converts it for Firefox." />
+        <DropCard empty active title="Drop to convert" subtitle="Lavaduct converts it for Firefox." />
         <DropCard title="uBlock Origin" subtitle="Converting for Firefox">
           <div style={{ width: "100%" }}>
             <ProgressBar fraction={0.55} />

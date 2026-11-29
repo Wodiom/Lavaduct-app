@@ -227,7 +227,7 @@ function AppUpdateCard() {
     setWorking(true);
     setStatus("Downloading…");
     try {
-      // Viaduct relaunches into the new version once this is done.
+      // Lavaduct relaunches into the new version once this is done.
       await api.appUpdateInstall();
       setStatus("Installing…");
     } catch (e) {
@@ -262,7 +262,7 @@ function AppUpdateCard() {
       </ValueRow>
       {update && (
         <p className="settings__notes type-caption">
-          Viaduct {update.version} is available.{update.notes ? ` ${update.notes}` : ""}
+          Lavaduct {update.version} is available.{update.notes ? ` ${update.notes}` : ""}
         </p>
       )}
     </Card>

@@ -19,11 +19,11 @@ pub enum LicenseError {
     /// Polar's words. The UI adds a Manage Activations button.
     ActivationLimitReached(String),
     UnknownKey,
-    NotForViaduct,
-    /// A Safari key: it unlocks nothing Viaduct converts to here.
+    NotForThisApp,
+    /// A Safari key: it unlocks nothing Lavaduct converts to.
     NotForFirefox,
     AlreadyAdded,
-    /// No answer, or one Viaduct can't read.
+    /// No answer, or one Lavaduct can't read.
     Unreachable,
 }
 
@@ -34,7 +34,7 @@ impl fmt::Display for LicenseError {
             Self::UnknownKey => {
                 f.write_str("That key wasn't found. Copy it again from your purchase email.")
             }
-            Self::NotForViaduct => f.write_str("That key is for a different app."),
+            Self::NotForThisApp => f.write_str("That key is for a different app."),
             Self::NotForFirefox => f.write_str(
                 "That key unlocks Safari, which only Viaduct for Mac converts to. A Firefox or Mixed key works here.",
             ),

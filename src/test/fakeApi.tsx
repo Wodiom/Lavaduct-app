@@ -34,7 +34,7 @@ export const freePlan: LicenseStatus = {
   freeQuota: 2,
   freeBadge: "1 free conversion left",
   paywallTitle: "Choose a license",
-  summary: "1 of 2 free conversions left. On the free plan, Viaduct removes what you convert after 7 days.",
+  summary: "1 of 2 free conversions left. On the free plan, Lavaduct removes what you convert after 7 days.",
 };
 
 export const profilePath = "/home/sam/.mozilla/firefox/k2v9q1xa.default-release";

@@ -95,11 +95,11 @@ impl fmt::Display for PersistError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             PersistError::RuntimeMissing => {
-                f.write_str("Firefox support is missing from this copy of Viaduct. Download Viaduct again.")
+                f.write_str("Firefox support is missing from this copy of Lavaduct. Download Lavaduct again.")
             }
             PersistError::Failed(message) => f.write_str(message),
             PersistError::UnreadableOutput(raw) => {
-                f.write_str("Viaduct couldn't read Firefox's answer.")?;
+                f.write_str("Lavaduct couldn't read Firefox's answer.")?;
                 if raw.is_empty() { Ok(()) } else { write!(f, "\n{raw}") }
             }
         }
@@ -508,11 +508,11 @@ pub mod agent {
     }
 
     /// Copy for an agent that can't see the desktop session (Linux only).
-    pub const NO_DISPLAY: &str = "Viaduct can't see your desktop session. Log out and back in, then try again.";
+    pub const NO_DISPLAY: &str = "Lavaduct can't see your desktop session. Log out and back in, then try again.";
 
     /// Copy for a restart of an agent persist never set up.
     pub const NOT_INSTALLED: &str =
-        "Firefox's add-on helper isn't set up yet. Convert an extension and Viaduct sets it up.";
+        "Firefox's add-on helper isn't set up yet. Convert an extension and Lavaduct sets it up.";
 
     /// Restart the agent the way its service manager runs it.
     pub fn restart() -> Result<(), String> {
@@ -706,10 +706,10 @@ pub mod tests {
     fn errors_read_as_the_mac_copy() {
         assert_eq!(
             PersistError::RuntimeMissing.to_string(),
-            "Firefox support is missing from this copy of Viaduct. Download Viaduct again."
+            "Firefox support is missing from this copy of Lavaduct. Download Lavaduct again."
         );
-        assert_eq!(PersistError::UnreadableOutput(String::new()).to_string(), "Viaduct couldn't read Firefox's answer.");
-        assert_eq!(PersistError::UnreadableOutput("boom".into()).to_string(), "Viaduct couldn't read Firefox's answer.\nboom");
+        assert_eq!(PersistError::UnreadableOutput(String::new()).to_string(), "Lavaduct couldn't read Firefox's answer.");
+        assert_eq!(PersistError::UnreadableOutput("boom".into()).to_string(), "Lavaduct couldn't read Firefox's answer.\nboom");
     }
 
     pub fn profile(name: &str, path: &str, is_default: bool, in_use: bool) -> FirefoxProfile {

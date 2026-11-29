@@ -32,7 +32,7 @@ impl<R: Runtime> Host for AppHost<R> {
             .notification()
             .builder()
             .title(format!("Couldn't update {name}"))
-            .body("The Chrome Web Store has a new version, but Viaduct couldn't convert it. The version you have still works.")
+            .body("The Chrome Web Store has a new version, but Lavaduct couldn't convert it. The version you have still works.")
             .show();
     }
 

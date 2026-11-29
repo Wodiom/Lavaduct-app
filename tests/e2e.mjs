@@ -1,12 +1,12 @@
-// End-to-end check of a built Viaduct: converts the fixture extension with the
+// End-to-end check of a built Lavaduct: converts the fixture extension with the
 // app's headless entry into a throwaway Firefox profile, checks persist keeps
 // it, quits and reopens that Firefox and checks the agent loads it again,
 // then removes it.
 //
-// Usage: node tests/e2e.mjs --app <viaduct-desktop binary> --resources <app resource dir> [--firefox <binary>]
+// Usage: node tests/e2e.mjs --app <lavaduct-app binary> --resources <app resource dir> [--firefox <binary>]
 //
 // Persist's state goes to a temporary folder through LAVADUCT_STATE_DIR, so its
-// agent gets a name of its own and a Viaduct already on the machine is left
+// agent gets a name of its own and a Lavaduct already on the machine is left
 // alone. On Linux, Firefox and the agent need a display: run under xvfb-run
 // with `systemctl --user import-environment DISPLAY XAUTHORITY` first.
 import { spawn, spawnSync } from "node:child_process";
@@ -20,7 +20,7 @@ const { values } = parseArgs({
   options: { app: { type: "string" }, resources: { type: "string" }, firefox: { type: "string" } },
 });
 if (!values.app || !values.resources) {
-  console.error("usage: node tests/e2e.mjs --app <viaduct-desktop binary> --resources <app resource dir> [--firefox <binary>]");
+  console.error("usage: node tests/e2e.mjs --app <lavaduct-app binary> --resources <app resource dir> [--firefox <binary>]");
   process.exit(2);
 }
 
@@ -32,7 +32,7 @@ for (const file of [values.app, node, persistScript]) {
   if (!existsSync(file)) throw new Error(`e2e: ${file} is missing`);
 }
 
-const work = mkdtempSync(join(tmpdir(), "viaduct-e2e-"));
+const work = mkdtempSync(join(tmpdir(), "lavaduct-app-e2e-"));
 const profile = join(work, "profile");
 const state = join(work, "lavaduct");
 mkdirSync(profile, { recursive: true });
