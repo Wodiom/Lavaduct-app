@@ -8,8 +8,11 @@ permissions:
   contents: write
 
 jobs:
-  # One draft release the builds upload into, published once both are in, so
+  # One draft release the builds upload into, so
   # releases/latest/download/latest.json never points at a half-made release.
+  # macOS is built, notarized and added on the owner's Mac, where the
+  # Developer ID certificate lives: `node scripts/release-mac.mjs publish <tag>`
+  # merges it into latest.json and publishes the draft once these jobs are done.
   draft:
     runs-on: ubuntu-latest
     outputs:
@@ -103,11 +106,3 @@ jobs:
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
 
-  publish:
-    needs: [draft, build]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Publish the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest

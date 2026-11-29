@@ -1,5 +1,6 @@
 // Set the app version everywhere it's written, commit and tag it. Pushing the
-// tag runs .github/workflows/release.yml, which builds, signs and publishes.
+// tag runs .github/workflows/release.yml, which builds and signs Windows and
+// Linux into a draft release; scripts/release-mac.mjs adds macOS and publishes it.
 //
 // Usage: node scripts/release.mjs <version>    e.g. 0.2.0
 // Nothing is pushed: check the commit, then `git push origin main v<version>`.

@@ -3,9 +3,10 @@
 // The app runs the lavaduct engine and persist on this Node and installs the
 // engine with this npm, so users need nothing installed.
 //
-// Usage: node scripts/fetch-node.mjs [win-x64 | win-arm64 | linux-x64 | linux-arm64 | darwin-arm64 | darwin-x64]
-// The default is the machine running the script. Idempotent: a matching
-// download already in place is kept.
+// Usage: node scripts/fetch-node.mjs [win-x64 | win-arm64 | linux-x64 | linux-arm64 | darwin-arm64 | darwin-x64 | darwin-universal]
+// The default is the machine running the script. darwin-universal joins the
+// arm64 and x64 builds into one binary with lipo, for the universal Mac app.
+// Idempotent: a matching download already in place is kept.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -23,6 +24,7 @@ const ARCHIVES = {
   "linux-arm64": { file: "linux-arm64.tar.xz", windows: false },
   "darwin-arm64": { file: "darwin-arm64.tar.gz", windows: false },
   "darwin-x64": { file: "darwin-x64.tar.gz", windows: false },
+  "darwin-universal": { parts: ["darwin-arm64", "darwin-x64"], windows: false },
 };
 
 function hostTarget() {
@@ -64,44 +66,55 @@ async function download(url, tries = 4) {
 }
 
 const base = `https://nodejs.org/dist/${VERSION}`;
-const name = `node-${VERSION}-${archive.file}`;
-console.log(`fetch-node: downloading ${base}/${name}`);
-const [sums, bytes] = await Promise.all([download(`${base}/SHASUMS256.txt`), download(`${base}/${name}`)]);
+const parts = (archive.parts ?? [target]).map((part) => `node-${VERSION}-${ARCHIVES[part].file}`);
+for (const name of parts) console.log(`fetch-node: downloading ${base}/${name}`);
+const [sums, ...archives] = await Promise.all([download(`${base}/SHASUMS256.txt`), ...parts.map((name) => download(`${base}/${name}`))]);
 
-const expected = sums
+const listed = sums
   .toString("utf-8")
   .split("\n")
-  .map((line) => line.trim().split(/\s+/))
-  .find(([, file]) => file === name)?.[0];
-if (!expected) throw new Error(`fetch-node: ${name} isn't listed in SHASUMS256.txt`);
-const actual = createHash("sha256").update(bytes).digest("hex");
-if (actual !== expected) {
-  throw new Error(`fetch-node: ${name} has SHA-256 ${actual}, but SHASUMS256.txt says ${expected}. Refusing to use it.`);
-}
+  .map((line) => line.trim().split(/\s+/));
+parts.forEach((name, i) => {
+  const expected = listed.find(([, file]) => file === name)?.[0];
+  if (!expected) throw new Error(`fetch-node: ${name} isn't listed in SHASUMS256.txt`);
+  const actual = createHash("sha256").update(archives[i]).digest("hex");
+  if (actual !== expected) {
+    throw new Error(`fetch-node: ${name} has SHA-256 ${actual}, but SHASUMS256.txt says ${expected}. Refusing to use it.`);
+  }
+});
 
 const work = mkdtempSync(join(tmpdir(), "lavaduct-app-node-"));
 try {
-  const file = join(work, name);
-  writeFileSync(file, bytes);
-  // bsdtar (macOS, Windows 10+) reads zip too; GNU tar on Linux doesn't.
-  if (archive.file.endsWith(".zip") && process.platform === "linux") {
-    execFileSync("unzip", ["-q", file, "-d", work], { stdio: "inherit" });
-  } else {
-    execFileSync("tar", ["-xf", file, "-C", work], { stdio: "inherit" });
-  }
-  const unpacked = join(work, name.replace(/\.(zip|tar\.xz|tar\.gz)$/, ""));
+  const unpacked = parts.map((name, i) => {
+    const file = join(work, name);
+    writeFileSync(file, archives[i]);
+    // bsdtar (macOS, Windows 10+) reads zip too; GNU tar on Linux doesn't.
+    if (name.endsWith(".zip") && process.platform === "linux") {
+      execFileSync("unzip", ["-q", file, "-d", work], { stdio: "inherit" });
+    } else {
+      execFileSync("tar", ["-xf", file, "-C", work], { stdio: "inherit" });
+    }
+    return join(work, name.replace(/\.(zip|tar\.xz|tar\.gz)$/, ""));
+  });
+  const [first] = unpacked;
 
   rmSync(dest, { recursive: true, force: true });
   mkdirSync(dest, { recursive: true });
   // One layout for every target: node[.exe] and the npm package beside it.
   if (archive.windows) {
-    cpSync(join(unpacked, "node.exe"), join(dest, "node.exe"));
-    cpSync(join(unpacked, "node_modules", "npm"), join(dest, "npm"), { recursive: true });
+    cpSync(join(first, "node.exe"), join(dest, "node.exe"));
+    cpSync(join(first, "node_modules", "npm"), join(dest, "npm"), { recursive: true });
   } else {
-    cpSync(join(unpacked, "bin", "node"), join(dest, "node"));
-    cpSync(join(unpacked, "lib", "node_modules", "npm"), join(dest, "npm"), { recursive: true });
+    if (unpacked.length > 1) {
+      execFileSync("lipo", ["-create", ...unpacked.map((dir) => join(dir, "bin", "node")), "-output", join(dest, "node")], {
+        stdio: "inherit",
+      });
+    } else {
+      cpSync(join(first, "bin", "node"), join(dest, "node"));
+    }
+    cpSync(join(first, "lib", "node_modules", "npm"), join(dest, "npm"), { recursive: true });
   }
-  cpSync(join(unpacked, "LICENSE"), join(dest, "LICENSE"));
+  cpSync(join(first, "LICENSE"), join(dest, "LICENSE"));
   writeFileSync(marker, `${wanted}\n`);
   console.log(`fetch-node: ${wanted} → ${dest}`);
 } finally {

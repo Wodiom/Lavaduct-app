@@ -1,15 +1,23 @@
 # Lavaduct
 
 Lavaduct converts Chrome extensions for Firefox and keeps them installed across
-restarts. This is the app for Windows and Linux: a Tauri 2 shell (Rust) with a
-React and TypeScript interface that follows the design of Viaduct for macOS.
-The conversion engine is [lavaduct](https://github.com/magicelk235/Lavaduct).
+restarts. It runs on Windows, Linux and macOS 13 or later (a universal app for
+Apple Silicon and Intel): a Tauri 2 shell (Rust) with a React and TypeScript
+interface that follows the design of Viaduct for macOS. The conversion engine
+is [lavaduct](https://github.com/magicelk235/Lavaduct), installed from npm as
+`@wodiom/lavaduct`.
 
 ## Development
 
 Needs Node 22 or later and a Rust toolchain. On Linux, also install Tauri's
 system packages (`libwebkit2gtk-4.1-dev`, `librsvg2-dev`, `libxdo-dev`,
 `libssl-dev`, `libayatana-appindicator3-dev`).
+
+The app bundles Node and persist.mjs. Fetch them once before building:
+`node scripts/fetch-node.mjs` (add `darwin-universal` for a universal Mac
+build) and `node scripts/bundle-persist.mjs <c2f-persist checkout>`. Set
+`LAVADUCT_APP_ENGINE_PACK=<path to .tgz>` to install an engine from a local
+`npm pack` instead of npm.
 
 ```sh
 npm install
@@ -22,6 +30,31 @@ npx tauri build --debug --no-bundle
 The dev build serves a component gallery at `#/gallery`
 (<http://localhost:1420/#/gallery> under `npm run dev`), showing every shared
 component in light and dark.
+
+## Releasing
+
+1. `node scripts/release.mjs <version>` sets the version, commits and tags.
+   Push with `git push origin main v<version>`.
+2. The Release workflow builds Windows and Linux into a draft release and
+   its `latest.json`.
+3. On a Mac with the Developer ID certificate and the `viaduct-notary`
+   notarytool profile, with the updater key in `TAURI_SIGNING_PRIVATE_KEY`
+   (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) and a persist checkout in
+   `PERSIST_REPO`:
+   `node scripts/release-mac.mjs build`. It signs the bundled Node and the
+   app, makes the DMG, notarizes and staples both, and signs the updater
+   archive.
+4. Once the workflow is done: `node scripts/release-mac.mjs publish v<version>`
+   uploads the Mac files, adds macOS to `latest.json` and publishes the
+   release.
+
+On a Mac that had Viaduct 1.5, Lavaduct shares persist's state folder, so the
+Firefox add-ons Viaduct kept show up in Lavaduct. While Viaduct 1.5's Firefox
+agent still runs, Lavaduct installs nothing and says to update Viaduct: two
+agents would load every add-on twice, and only Viaduct can remove its own.
+Once Viaduct 1.6 has removed it, Lavaduct drops Viaduct's Add to Firefox
+button, brings over Viaduct's records of the kept add-ons and sets up its own
+agent.
 
 ## Layout
 
