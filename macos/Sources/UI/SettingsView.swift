@@ -131,7 +131,7 @@ struct SettingsView: View {
         }
         .background(Theme.Colors.canvas)
         // A page of its own, so switching pages doesn't keep the last scroll offset.
-        .id(current)
+        .id("\(current.rawValue)-\(model.revision)")
     }
 }
 
@@ -216,11 +216,9 @@ private struct GeneralPage: View {
         let firefoxVersion = model.setup?.current?.version
         let lastError = agent?.lastError
         let engineVersion = engine?.installed
-        Task {
-            var context = await model.reportContext(firefoxVersion: firefoxVersion)
-            if let engineVersion { context.engineVersion = engineVersion }
-            NSWorkspace.shared.open(IssueReport.bug(context: context, lastError: lastError))
-        }
+        var context = model.reportContext(firefoxVersion: firefoxVersion)
+        if let engineVersion { context.engineVersion = engineVersion }
+        NSWorkspace.shared.open(IssueReport.bug(context: context, lastError: lastError))
     }
 }
 
@@ -248,6 +246,8 @@ private struct AppUpdateCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .onTourCue("appUpdate.check", perform: check)
+        .onTourCue("appUpdate.install", perform: install)
     }
 
     private var shownStatus: String? {
@@ -416,6 +416,7 @@ private struct AgentCard: View {
                presenting: restartError) { _ in
             Button("OK", role: .cancel) {}
         } message: { Text($0) }
+        .onTourCue("agent.restart", perform: restart)
     }
 
     private var stateText: String {
@@ -450,11 +451,10 @@ private struct AgentCard: View {
 
 private struct ExtensionsPage: View {
     @ObservedObject var model: AppModel
-    @ObservedObject private var license = LicenseManager.shared
     let unlock: () -> Void
 
     var body: some View {
-        let licensed = license.current.tier != nil
+        let licensed = model.license.tier != nil
         SettingsSection(title: "Chrome Web Store", symbol: "safari") {
             StoreButtonRow(model: model)
             Hairline()
@@ -519,6 +519,7 @@ private struct StoreButtonRow: View {
         } message: {
             Text(restartNotice)
         }
+        .onTourCue("button.remove") { perform(.removing) { try await model.removeButton(restart: false) } }
     }
 
     @ViewBuilder

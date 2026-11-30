@@ -5,7 +5,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-REL="$ROOT/build/Build/Products/Release"
+DERIVED="${DERIVED_DATA:-$ROOT/build}"
+REL="$DERIVED/Build/Products/Release"
 WORK="/private/tmp/lavaduct-dev"
 APP="$WORK/Lavaduct.app"
 DEST="/Applications/Lavaduct.app"
@@ -19,7 +20,7 @@ SIGN_ID="$(echo "$IDENTITIES" | grep 'Developer ID Application' | head -1 | grep
 echo "==> Building (unsigned, universal)"
 rm -rf "$REL"
 xcodebuild -project "$ROOT/Lavaduct.xcodeproj" -scheme Lavaduct \
-  -configuration Release -derivedDataPath "$ROOT/build" \
+  -configuration Release -derivedDataPath "$DERIVED" \
   -destination 'generic/platform=macOS' \
   CODE_SIGNING_ALLOWED=NO >/dev/null
 

@@ -81,7 +81,7 @@ enum Agent {
         case .enabled:
             let build = build(of: .main)
             guard UserDefaults.standard.string(forKey: buildKey) != build else { return }
-            try restart()
+            try reregister()
             UserDefaults.standard.set(build, forKey: buildKey)
         case .requiresApproval:
             throw UserError(loginItemOff)
@@ -103,10 +103,32 @@ enum Agent {
         try? service.unregister()
     }
 
-    /// Restart the agent the way launchd runs it.
+    /// launchd finds the agent's program through the app bundle it was
+    /// registered from. An update replaces that bundle, and launchd can't find
+    /// the program in the new one ("No such process") until the agent is
+    /// registered again, so a new build unregisters and registers it.
+    private static func reregister() throws {
+        let service = service
+        try? service.unregister()
+        do {
+            try service.register()
+        } catch {
+            throw UserError("Couldn't set up Firefox's add-on helper: \(error.localizedDescription)")
+        }
+        if service.status == .requiresApproval { throw UserError(loginItemOff) }
+    }
+
+    /// Restart the agent. The login item is registered again, which also
+    /// fixes one an update left pointing at the old bundle; a test's own
+    /// agent is restarted the way launchd runs it.
     static func restart() throws {
         guard installed() else { throw UserError(notInstalled) }
-        let target = "gui/\(getuid())/\(overridden() ? persistAgentLabel() : label)"
+        guard overridden() else {
+            try reregister()
+            UserDefaults.standard.set(build(of: .main), forKey: buildKey)
+            return
+        }
+        let target = "gui/\(getuid())/\(persistAgentLabel())"
         let ran: (status: Int32, stdout: String, stderr: String)
         do {
             ran = try launchctl(["kickstart", "-k", target])

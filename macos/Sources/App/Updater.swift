@@ -33,7 +33,7 @@ final class Updater: NSObject, ObservableObject, SPUUserDriver {
     private var checking: CheckedContinuation<AppUpdate?, Error>?
     private var installing: CheckedContinuation<Void, Error>?
 
-    static var currentVersion: String {
+    nonisolated static var currentVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
     }
 
@@ -61,6 +61,12 @@ final class Updater: NSObject, ObservableObject, SPUUserDriver {
 
     /// A newer version, or nil when this one is current.
     func check() async throws -> AppUpdate? {
+        #if DEBUG
+        if tourMode {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            return available
+        }
+        #endif
         guard let updater else { throw UserError("Couldn't check for updates: \(startError?.localizedDescription ?? "Sparkle didn't start.")") }
         if found != nil, let available { return available }
         return try await withCheckedThrowingContinuation { continuation in
@@ -72,6 +78,14 @@ final class Updater: NSObject, ObservableObject, SPUUserDriver {
 
     /// Downloads and installs the update the last check found, then relaunches.
     func install() async throws {
+        #if DEBUG
+        if tourMode {
+            // Partway through the download, for as long as the step lasts.
+            downloaded = (41_900_000, 104_200_000)
+            try await Task.sleep(nanoseconds: 3_600_000_000_000)
+            return
+        }
+        #endif
         if found == nil {
             guard try await check() != nil else { throw UserError(Self.upToDate) }
         }
@@ -82,6 +96,17 @@ final class Updater: NSObject, ObservableObject, SPUUserDriver {
             reply(.install)
         }
     }
+
+    #if DEBUG
+    /// The Debug UI tour: Sparkle never starts, and these stand in for its answers.
+    private var tourMode = false
+
+    func showForTour(available: AppUpdate?) {
+        tourMode = true
+        self.available = available
+        downloaded = nil
+    }
+    #endif
 
     private func finishCheck(_ result: Result<AppUpdate?, Error>) {
         checking?.resume(with: result)

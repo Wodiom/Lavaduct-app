@@ -74,71 +74,16 @@ func errorText(of error: Error) -> String {
     (error as? UserError)?.message ?? error.localizedDescription
 }
 
-/// The core's link to the app: progress, notifications and the license.
-final class AppHost: CoreHost, @unchecked Sendable {
-    private let lock = NSLock()
-    private weak var _model: AppModel?
-    private var _plan: FreePlan?
-
-    func attach(model: AppModel, plan: FreePlan) {
-        lock.withLock {
-            _model = model
-            _plan = plan
-        }
-    }
-
-    private var model: AppModel? { lock.withLock { _model } }
-    private var plan: FreePlan? { lock.withLock { _plan } }
-
-    func progress(_ progress: ConvertProgress) {
-        let model = self.model
-        Task { @MainActor in model?.progressed(progress) }
-    }
-
-    func installedChanged() {
-        let model = self.model
-        Task { @MainActor in model?.reloadInstalled() }
-    }
-
-    func updateFailed(name: String) {
-        // The installed version keeps working, so this is a heads-up.
-        AppModel.notify(title: "Couldn't update \(name)",
-                        body: "The Chrome Web Store has a new version, but Lavaduct couldn't convert it. The version you have still works.")
-    }
-
-    func canConvert() -> Bool { LicenseManager.shared.canConvert() }
-    func firefoxUnlimited() -> Bool { LicenseManager.shared.firefoxUnlimited() }
-    func spendFreeConversion() { LicenseManager.shared.spendFreeConversion() }
-    func freePlanChanged() { plan?.sync() }
-}
-
-/// Full Disk Access, as `firefox_setup` probes it.
-enum DiskAccess {
-    private static let lock = NSLock()
-    /// The last probe found Firefox's data blocked, so the agent started
-    /// without access and has to restart once it's granted.
-    private static var wasBlocked = false
-
-    static func needed() -> Bool {
-        let blocked = dataBlocked(folder: firefoxDataFolder)
-        let was: Bool = lock.withLock {
-            defer { wasBlocked = blocked }
-            return wasBlocked
-        }
-        if was && !blocked && Agent.installed() { try? Agent.restart() }
-        return blocked
-    }
-}
-
 @MainActor
 final class AppModel: ObservableObject {
-    static let shared = AppModel()
+    static let shared: AppModel = {
+        #if DEBUG
+        if let tour = UITour.backend { return AppModel(backend: tour) }
+        #endif
+        return AppModel(backend: LiveBackend())
+    }()
 
-    let core: Core
-    let button: ButtonFiles
-    let inbox = StoreInbox()
-    let plan: FreePlan
-    let license = LicenseManager.shared
+    let backend: AppBackend
     let appVersion = Updater.currentVersion
 
     @Published private(set) var conversion = ConversionState() {
@@ -150,9 +95,16 @@ final class AppModel: ObservableObject {
     }
     @Published private(set) var installed: [InstalledAddon] = []
     @Published private(set) var setup: FirefoxSetup?
+    @Published private(set) var license: LicenseStatus
     /// A warning the free plan just sent; cleared once the paywall opens.
     @Published var warning: RemovalWarning?
     @Published var paywall = false
+    /// A file is being dragged over the Convert window.
+    @Published var dragging = false
+    /// The add-on whose sheet is open, from the recent list.
+    @Published var openAddon: String?
+    /// Bumped to load the Settings pages' own statuses again.
+    @Published private(set) var revision = 0
     /// The picked file's icon, read once per source.
     @Published private(set) var sourceIcon: (path: String, image: NSImage?)?
 
@@ -162,25 +114,11 @@ final class AppModel: ObservableObject {
     /// The source the last store request started, so its free-limit paywall comes to the front.
     private var storeRun: ConvertSource?
     private var launched = false
-    private var warningObserver: NSObjectProtocol?
 
-    private init() {
-        let paths = Paths.platform()
-        let runtime = Runtime.locate()
-        let engine = EngineUpdater(dir: paths.cliDir, runtime: runtime)
-        let host = AppHost()
-        core = Core(paths: paths,
-                    persist: Persist(client: NodePersist(node: runtime.node, script: runtime.persist)),
-                    converter: NodeConverter(updater: engine, node: runtime.node),
-                    host: host)
-        button = ButtonFiles.locate(runtime: runtime, version: Updater.currentVersion)
-        let changed: @Sendable () -> Void = { [host] in host.installedChanged() }
-        plan = FreePlan(conversions: CoreFreeConversions(core: core),
-                        entitlement: LicenseManager.shared,
-                        notifier: SystemFreePlanNotifier(onChanged: changed),
-                        stateURL: paths.config.appendingPathComponent("free-plan.json"),
-                        clock: FreePlan.clock)
-        host.attach(model: self, plan: plan)
+    init(backend: AppBackend) {
+        self.backend = backend
+        license = backend.license
+        backend.observeLicense { [weak self] status in self?.license = status }
     }
 
     // MARK: Launch
@@ -191,26 +129,7 @@ final class AppModel: ObservableObject {
     func launch() {
         guard !launched else { return }
         launched = true
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
-        warningObserver = NotificationCenter.default.addObserver(forName: .freePlanWarning, object: nil, queue: .main) { note in
-            guard let name = note.userInfo?["name"] as? String, let days = note.userInfo?["daysLeft"] as? Int else { return }
-            Task { @MainActor in AppModel.shared.warning = RemovalWarning(name: name, daysLeft: days) }
-        }
-        let license = self.license
-        plan.start(after: { await license.validateStoredKey() })
-        let core = self.core, button = self.button
-        Task.detached {
-            // launchd keeps the agent running across an app update, still on
-            // the old build's persist, until it's restarted.
-            if Agent.installed() { try? Agent.install() }
-            await core.takeOver(button: button)
-            await core.syncButton(button)
-        }
-        Task.detached { await core.runBackground() }
-        Updater.shared.start()
-        #if !DEBUG
-        Updater.shared.checkAtLaunch()
-        #endif
+        backend.launch(self)
         reload()
         prepareEngine()
         takeRequest()
@@ -220,11 +139,11 @@ final class AppModel: ObservableObject {
     /// short wait, said out loud on the card.
     private func prepareEngine() {
         Task {
-            let engine = await engineStatus()
+            let engine = await backend.engineStatus()
             guard engine.installed == nil else { return }
             conversion.preparing = true
             do {
-                try await engineUpdate()
+                try await backend.engineUpdate()
                 conversion.preparing = false
             } catch {
                 conversion.preparing = false
@@ -243,14 +162,19 @@ final class AppModel: ObservableObject {
 
     func reloadInstalled() {
         Task {
-            if let list = try? await core.installed() { installed = list }
+            if let list = try? await backend.installed() { installed = list }
         }
     }
 
     func reloadSetup() {
         Task {
-            if let fresh = try? await firefoxSetup() { setup = fresh }
+            if let fresh = try? await backend.firefoxSetup() { setup = fresh }
         }
+    }
+
+    /// The Settings pages load their statuses again.
+    func refreshSettings() {
+        revision += 1
     }
 
     // MARK: Store requests
@@ -265,18 +189,16 @@ final class AppModel: ObservableObject {
         }
         switch request {
         case .install(let id, let name):
-            core.acceptStoreInstall(id: id)
-            inbox.push(InstallRequest(id: id, name: name))
+            backend.acceptStoreInstall(id: id, name: name)
             takeRequest()
         case .remove(let id, let restart):
-            let core = self.core
-            Task.detached { await core.removeFromStore(id: id, restart: restart) }
+            backend.removeFromStore(id: id, restart: restart)
         }
     }
 
     /// Converts the oldest store click waiting, when the window is free.
     func takeRequest() {
-        guard launched, conversion.canDrop, let request = inbox.take() else { return }
+        guard launched, conversion.canDrop, let request = backend.takeStoreRequest() else { return }
         let source = ConvertSource(value: request.source,
                                    name: request.name ?? Copy.storeLink(request.source)?.name ?? request.id,
                                    fromStore: true)
@@ -322,10 +244,9 @@ final class AppModel: ObservableObject {
         next.error = nil
         conversion = next
         if sourceIcon?.path != source.value { loadIcon(for: source) }
-        let core = self.core
         Task {
             do {
-                let result = try await core.convert(source: source.value)
+                let result = try await backend.convert(source: source.value)
                 guard run == generation else { return }
                 conversion.phase = .finishing
                 conversion.result = result
@@ -362,28 +283,32 @@ final class AppModel: ObservableObject {
         cancelledRun = true
         generation += 1
         conversion = ConversionState(preparing: conversion.preparing)
-        core.cancel()
+        backend.cancel()
     }
 
     /// The finishing animation has played out.
     func complete() {
+        #if DEBUG
+        // The tour holds the finishing beat on screen until its shot is taken.
+        guard !holdingForTour else { return }
+        #endif
         if conversion.phase == .finishing { conversion.phase = .done }
     }
 
-    fileprivate func progressed(_ progress: ConvertProgress) {
+    func progressed(_ progress: ConvertProgress) {
         guard conversion.phase == .converting else { return }
         conversion.stage = progress.stage
         conversion.fraction = max(conversion.fraction, progress.fraction)
     }
 
     /// The last run's log, for Copy log.
-    func logLines() -> [String] { core.logLines() }
+    func logLines() -> [String] { backend.logLines() }
 
     private func loadIcon(for source: ConvertSource) {
         guard !source.fromStore else { return }
         let path = source.value
         Task {
-            let data = await Task.detached { imageIcon(inspect(URL(fileURLWithPath: path))?.icon) }.value
+            let data = await backend.sourceIcon(path: path)
             guard conversion.source?.value == path else { return }
             sourceIcon = (path, data.flatMap(NSImage.init(data:)))
         }
@@ -435,40 +360,29 @@ final class AppModel: ObservableObject {
     // MARK: Add-ons
 
     func removeAddon(_ id: String, restart: Bool) async throws {
-        try await core.removeAddon(id: id, restart: restart)
+        try await backend.removeAddon(id, restart: restart)
     }
 
     func updateAddon(_ id: String) async throws {
-        _ = try await core.updateAddon(id: id)
+        try await backend.updateAddon(id)
     }
 
     // MARK: Firefox
 
-    func firefoxSetup() async throws -> FirefoxSetup {
-        let (installs, selected, profiles) = try await core.firefoxSetup()
-        let settings = core.settings()
-        let needsDiskAccess = await Task.detached { DiskAccess.needed() }.value
-        return FirefoxSetup(installs: installs, selected: selected, profiles: profiles,
-                            selectedProfile: resolveProfile(stored: settings.profile, in: profiles)?.path,
-                            autoUpdate: settings.autoUpdate, needsDiskAccess: needsDiskAccess)
-    }
-
     /// Settings → Extensions changes. A different Firefox has different
     /// profiles, so that one asks again.
     func setFirefox(_ binary: String) {
-        do {
-            try core.setSettings(firefox: .some(binary), profile: nil, autoUpdate: nil)
-            reloadSetup()
-        } catch {}
+        guard (try? backend.setSettings(firefox: .some(binary), profile: nil, autoUpdate: nil)) != nil else { return }
+        reloadSetup()
     }
 
     func setProfile(_ path: String) {
-        guard (try? core.setSettings(firefox: nil, profile: .some(path), autoUpdate: nil)) != nil else { return }
+        guard (try? backend.setSettings(firefox: nil, profile: .some(path), autoUpdate: nil)) != nil else { return }
         setup?.selectedProfile = path
     }
 
     func setAutoUpdate(_ on: Bool) {
-        guard (try? core.setSettings(firefox: nil, profile: nil, autoUpdate: on)) != nil else { return }
+        guard (try? backend.setSettings(firefox: nil, profile: nil, autoUpdate: on)) != nil else { return }
         setup?.autoUpdate = on
     }
 
@@ -486,81 +400,56 @@ final class AppModel: ObservableObject {
         return URL(fileURLWithPath: binary)
     }
 
-    // MARK: Agent
+    // MARK: Agent and engine
 
-    func agentStatus() async -> AgentStatus {
-        let status = try? await core.persist.status()
-        let (installed, viaduct) = await Task.detached { (Agent.installed(), Agent.viaductRunning()) }.value
-        let lastError = viaduct ? Agent.viaductKeepsAddons : status?.profiles.lazy.compactMap(\.lastError).first
-        return AgentStatus(installed: installed, running: status?.agent.running ?? false, lastError: lastError)
-    }
-
-    func agentRestart() async throws {
-        try await Task.detached { try Agent.restart() }.value
-    }
-
-    // MARK: Engine
-
-    func engineStatus() async -> EngineStatus {
-        guard let updater = core.engineUpdater else { return EngineStatus(installed: nil, latest: nil, usable: false) }
-        let installed = updater.script() != nil ? updater.installedVersion() : nil
-        let latest = try? await updater.latestVersion()
-        return EngineStatus(installed: installed, latest: latest,
-                            usable: installed.map { !semverLess($0, EngineText.minimumEngine) } ?? false)
-    }
-
-    func engineUpdate() async throws {
-        guard let updater = core.engineUpdater else { throw UserError(EngineText.engineMissing) }
-        _ = try await updater.update(log: { _ in })
-    }
+    func agentStatus() async -> AgentStatus { await backend.agentStatus() }
+    func agentRestart() async throws { try await backend.agentRestart() }
+    func engineStatus() async -> EngineStatus { await backend.engineStatus() }
+    func engineUpdate() async throws { try await backend.engineUpdate() }
 
     // MARK: License
 
     func activate(_ key: String) async throws {
-        defer { plan.sync() }
-        try await license.activate(key)
+        try await backend.activate(key)
         reloadInstalled()
     }
 
     func deactivate() async {
-        await license.deactivate()
-        plan.sync()
+        await backend.deactivate()
         reloadInstalled()
     }
 
     func buy(_ tier: LicenseTier, from source: CheckoutSource) {
-        if let url = license.checkoutURL(tier: tier, source: source, installed: installed.count) {
+        if let url = backend.checkoutURL(tier: tier, source: source, installed: installed.count) {
             NSWorkspace.shared.open(url)
         }
     }
 
     // MARK: Add to Firefox button
 
-    func buttonStatus() async throws -> ButtonStatus { try await core.buttonStatus() }
-    func installButton() async throws -> ButtonStatus { try await core.installButton(button) }
-    func removeButton(restart: Bool) async throws -> ButtonStatus { try await core.removeButton(button, restart: restart) }
-
-    /// The Chrome Web Store, in the Firefox Lavaduct installs into: the
-    /// default browser may well be Chrome.
-    func openStore() async throws {
-        let (_, firefox, _) = try await core.firefoxSetup()
-        guard let firefox else { throw UserError(CoreText.noFirefox) }
-        try openInFirefox(binary: firefox, url: StoreButtonText.storeURL)
-    }
+    func buttonStatus() async throws -> ButtonStatus { try await backend.buttonStatus() }
+    func installButton() async throws -> ButtonStatus { try await backend.installButton() }
+    func removeButton(restart: Bool) async throws -> ButtonStatus { try await backend.removeButton(restart: restart) }
+    func openStore() async throws { try await backend.openStore() }
 
     // MARK: Reports
 
-    func reportContext(firefoxVersion: String?) async -> ReportContext {
-        let engine = core.engineUpdater.flatMap { $0.script() != nil ? $0.installedVersion() : nil }
-        return ReportContext(appVersion: appVersion, engineVersion: engine, firefoxVersion: firefoxVersion, os: IssueReport.os)
+    func reportContext(firefoxVersion: String?) -> ReportContext {
+        ReportContext(appVersion: appVersion, engineVersion: backend.engineVersion(),
+                      firefoxVersion: firefoxVersion, os: IssueReport.os)
     }
 
-    // MARK: Notifications
+    // MARK: Debug UI tour
 
-    nonisolated static func notify(title: String, body: String) {
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+    #if DEBUG
+    private var holdingForTour = false
+
+    /// Puts the Convert window in a made-up state.
+    func showForTour(_ state: ConversionState, icon: NSImage? = nil) {
+        holdingForTour = true
+        generation += 1
+        conversion = state
+        sourceIcon = state.source.map { ($0.value, icon) }
     }
+    #endif
 }

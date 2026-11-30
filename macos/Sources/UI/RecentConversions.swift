@@ -76,7 +76,6 @@ extension View {
 /// soonest free-plan removal first, as rows that open their detail sheet.
 struct RecentConversions: View {
     @ObservedObject var model: AppModel
-    @State private var selected: String?
     @State private var hovered: String?
 
     var body: some View {
@@ -91,9 +90,9 @@ struct RecentConversions: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .transition(.opacity)
-        .sheet(isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } })) {
-            if let addon = model.installed.first(where: { $0.id == selected }) {
-                AddonSheet(model: model, addon: addon) { selected = nil }
+        .sheet(isPresented: Binding(get: { model.openAddon != nil }, set: { if !$0 { model.openAddon = nil } })) {
+            if let addon = model.installed.first(where: { $0.id == model.openAddon }) {
+                AddonSheet(model: model, addon: addon) { model.openAddon = nil }
             }
         }
     }
@@ -124,7 +123,7 @@ struct RecentConversions: View {
         .background(shape.fill(hovered == addon.id ? Theme.Colors.surfaceElevated : .clear))
         .contentShape(shape)
         .onHover { hovered = $0 ? addon.id : (hovered == addon.id ? nil : hovered) }
-        .onTapGesture { selected = addon.id }
+        .onTapGesture { model.openAddon = addon.id }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }
@@ -217,6 +216,8 @@ struct AddonSheet: View {
         .background(AmbientBackground())
         .interactiveDismissDisabled(busy != nil)
         .failureAlert($actions.failure) { remove($0, restart: true) }
+        .onTourCue("addon.remove") { remove() }
+        .onTourCue("addon.update") { Task { await actions.update(addon) } }
     }
 
     private func remove(_ target: InstalledAddon? = nil, restart: Bool = false) {
@@ -227,10 +228,8 @@ struct AddonSheet: View {
 
     private func report() {
         let name = addon.name, version = addon.version, firefoxVersion = firefox?.version
-        Task {
-            let context = await model.reportContext(firefoxVersion: firefoxVersion)
-            NSWorkspace.shared.open(IssueReport.convertedButBroken(name: name, version: version, context: context))
-        }
+        let context = model.reportContext(firefoxVersion: firefoxVersion)
+        NSWorkspace.shared.open(IssueReport.convertedButBroken(name: name, version: version, context: context))
     }
 }
 
@@ -249,6 +248,9 @@ struct InstalledList: View {
             ForEach(model.installed) { row($0) }
         }
         .failureAlert($actions.failure) { addon in Task { await actions.remove(addon, restart: true) } }
+        .onTourCue("installed.remove") {
+            if let first = model.installed.first { Task { await actions.remove(first) } }
+        }
     }
 
     private func row(_ addon: InstalledAddon) -> some View {

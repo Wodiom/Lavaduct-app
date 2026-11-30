@@ -5,10 +5,9 @@ import SwiftUI
 /// button below it that changes with the phase, then what's installed.
 struct ConvertView: View {
     @ObservedObject var model: AppModel
-    @ObservedObject private var license = LicenseManager.shared
+    private var license: LicenseStatus { model.license }
     @Environment(\.openWindow) private var openWindow
 
-    @State private var dragging = false
     @State private var pasteMonitor: Any?
 
     private var state: ConversionState { model.conversion }
@@ -56,7 +55,7 @@ struct ConvertView: View {
             .padding(Theme.Space.md)
         }
         .frame(minWidth: 540, minHeight: 600)
-        .onDrop(of: [.fileURL], isTargeted: $dragging.animation(.easeInOut(duration: 0.15))) { providers in
+        .onDrop(of: [.fileURL], isTargeted: $model.dragging.animation(.easeInOut(duration: 0.15))) { providers in
             guard state.canDrop, let first = providers.first else { return false }
             _ = first.loadObject(ofClass: URL.self) { url, _ in
                 guard let url else { return }
@@ -87,7 +86,7 @@ struct ConvertView: View {
     private var dropCard: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous)
         let empty = state.source == nil && state.phase == .idle && !state.preparing
-        let active = dragging && state.canDrop
+        let active = model.dragging && state.canDrop
         return cardContent
             .padding(Theme.Space.xl)
             .frame(maxWidth: .infinity)
@@ -135,8 +134,8 @@ struct ConvertView: View {
                     .transition(.scale(scale: 0.92).combined(with: .opacity))
                 } else {
                     VStack(spacing: Theme.Space.md) {
-                        DropGlyph(active: dragging && state.canDrop)
-                        Text(dragging && state.canDrop ? "Release to add" : "Drop extension here")
+                        DropGlyph(active: model.dragging && state.canDrop)
+                        Text(model.dragging && state.canDrop ? "Release to add" : "Drop extension here")
                             .font(Theme.Font.headingSM())
                             .foregroundStyle(Theme.Colors.ink)
                     }
@@ -258,15 +257,15 @@ struct ConvertView: View {
         if state.phase == .idle && needsDiskAccess {
             caption(Copy.diskAccessNote).fixedSize(horizontal: false, vertical: true)
         }
-        if state.calm && !needsDiskAccess, let badge = license.current.freeBadge {
+        if state.calm && !needsDiskAccess, let badge = license.freeBadge {
             Text(badge)
                 .tracked()
                 .font(Theme.Font.caption())
-                .foregroundStyle(license.current.freeLeft == 0 ? Theme.Colors.primary : Theme.Colors.mute)
+                .foregroundStyle(license.freeLeft == 0 ? Theme.Colors.primary : Theme.Colors.mute)
                 .multilineTextAlignment(.center)
                 .transition(.opacity)
         }
-        if state.calm && !license.current.firefoxUnlimited,
+        if state.calm && !license.firefoxUnlimited,
            let due = Copy.dueRemoval(installed: model.installed,
                                      warning: model.warning.map { ($0.name, $0.daysLeft) }) {
             // The free plan's next removal, with the way to keep it.
@@ -288,10 +287,8 @@ struct ConvertView: View {
         let name = state.source?.name ?? "Extension"
         let summary = state.error
         let version = model.setup.flatMap { setup in setup.installs.first { $0.path == setup.selected }?.version }
-        Task {
-            let context = await model.reportContext(firefoxVersion: version)
-            NSWorkspace.shared.open(IssueReport.conversionFailure(name: name, summary: summary, context: context))
-        }
+        let context = model.reportContext(firefoxVersion: version)
+        NSWorkspace.shared.open(IssueReport.conversionFailure(name: name, summary: summary, context: context))
     }
 
     // MARK: Paste anywhere

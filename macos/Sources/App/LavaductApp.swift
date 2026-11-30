@@ -13,16 +13,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A test run launches the app only to host the tests; the launch work
         // would check the license, reach npm and touch the real state.
         guard !Self.isHostingTests else { return }
+        #if DEBUG
+        // A screenshot tour (LAVADUCT_UI_TOUR) stands in for the launch work.
+        if UITour.start() { return }
+        #endif
         AppModel.shared.launch()
     }
 
     /// lavaduct:// links from the store page's button, at launch or while running.
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard !Self.isHostingTests else { return }
+        guard !Self.isHostingTests, !Self.isTouring else { return }
         urls.forEach(AppModel.shared.handle)
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !Self.isTouring }
+
+    private static var isTouring: Bool {
+        #if DEBUG
+        return UITour.backend != nil
+        #else
+        return false
+        #endif
+    }
 }
 
 @main
@@ -32,6 +44,9 @@ struct LavaductApp: App {
     init() {
         // `--convert` runs without a window and exits.
         Headless.runIfRequested()
+        #if DEBUG
+        UITour.prepare()
+        #endif
     }
 
     var body: some Scene {

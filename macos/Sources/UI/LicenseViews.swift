@@ -114,12 +114,11 @@ struct TierRow: View {
 /// the user here, and a field for a key bought already.
 struct ActivationSheet: View {
     @ObservedObject var model: AppModel
-    @ObservedObject private var license = LicenseManager.shared
     var highlightFirefox: Bool
     let close: () -> Void
     @StateObject private var entry = KeyEntry()
 
-    private var status: LicenseStatus { license.current }
+    private var status: LicenseStatus { model.license }
 
     private func owned(_ tier: LicenseTier) -> Bool {
         status.tier == tier || (tier == .firefox && status.tier == .mixed)
@@ -169,12 +168,13 @@ struct ActivationSheet: View {
         .padding(Theme.Space.xxl)
         .frame(width: 460)
         .background(Theme.Colors.canvas)
+        .onTourCue("paywall.tryKey") { tryKey(entry, then: submit) }
     }
 
     private func submit() {
         Task {
             await entry.submit(to: model) {
-                if LicenseManager.shared.current.firefoxUnlimited { close() }
+                if model.license.firefoxUnlimited { close() }
             }
         }
     }
@@ -192,12 +192,11 @@ struct ActivationSheet: View {
 /// Settings → License: what's unlocked, the key on this Mac, a field, and upgrades.
 struct LicensePage: View {
     @ObservedObject var model: AppModel
-    @ObservedObject private var license = LicenseManager.shared
     @StateObject private var entry = KeyEntry()
     @State private var confirming = false
     @State private var removing = false
 
-    private var status: LicenseStatus { license.current }
+    private var status: LicenseStatus { model.license }
 
     var body: some View {
         SettingsSection {
@@ -259,9 +258,18 @@ struct LicensePage: View {
         } message: {
             Text("This frees it for another computer. You'll need the key to add it again.")
         }
+        .onTourCue("license.confirmRemove") { confirming = true }
+        .onTourCue("license.tryKey") { tryKey(entry, then: submit) }
     }
 
     private func submit() {
         Task { await entry.submit(to: model) }
     }
+}
+
+/// The tour types a key that the made-up license server refuses.
+@MainActor
+private func tryKey(_ entry: KeyEntry, then submit: () -> Void) {
+    entry.text = "1A2B3C4D-0000-0000-0000-000000000000"
+    submit()
 }

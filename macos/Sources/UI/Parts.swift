@@ -203,3 +203,22 @@ struct BrowserGlyph: View {
         return icon
     }
 }
+
+extension Notification.Name {
+    /// The Debug UI tour asking a view for a state only it can reach.
+    static let tourCue = Notification.Name("com.wodiom.lavaduct.tourCue")
+}
+
+extension View {
+    /// Runs `perform` when the Debug UI tour sends `name`. Nothing in a release build.
+    @ViewBuilder
+    func onTourCue(_ name: String, perform: @escaping () -> Void) -> some View {
+        #if DEBUG
+        onReceive(NotificationCenter.default.publisher(for: .tourCue).filter { $0.object as? String == name }) { _ in
+            perform()
+        }
+        #else
+        self
+        #endif
+    }
+}
