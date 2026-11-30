@@ -599,9 +599,20 @@ pub mod agent {
             .map_err(|e| failed(e.to_string()))?;
         // SAFETY: getuid has no preconditions and touches no memory.
         let domain = format!("gui/{}", unsafe { libc::getuid() });
-        let _ = std::process::Command::new("/bin/launchctl")
-            .args(["bootout", &format!("{domain}/{}", label())])
-            .output();
+        let target = format!("{domain}/{}", label());
+        let _ = std::process::Command::new("/bin/launchctl").args(["bootout", &target]).output();
+        // bootout returns while a running job is still going away, and
+        // bootstrapping the label before it's gone fails with an I/O error.
+        for _ in 0..100 {
+            let loaded = std::process::Command::new("/bin/launchctl")
+                .args(["print", &target])
+                .output()
+                .is_ok_and(|out| out.status.success());
+            if !loaded {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
         let out = std::process::Command::new("/bin/launchctl")
             .args(["bootstrap", &domain])
             .arg(&plist)
