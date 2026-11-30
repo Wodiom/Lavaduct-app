@@ -85,10 +85,8 @@ struct RecentConversions: View {
                 .tracked()
                 .font(Theme.Font.caption())
                 .foregroundStyle(Theme.Colors.mute)
-            ScrollView {
-                VStack(spacing: 2) {
-                    ForEach(Copy.recentOrder(model.installed).prefix(5)) { row($0) }
-                }
+            VStack(spacing: 2) {
+                ForEach(Copy.recentOrder(model.installed).prefix(5)) { row($0) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

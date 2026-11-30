@@ -10,7 +10,9 @@ WORK="/private/tmp/lavaduct-dev"
 APP="$WORK/Lavaduct.app"
 DEST="/Applications/Lavaduct.app"
 
-SIGN_ID="$(security find-identity -v -p codesigning | grep -E 'Developer ID Application|Apple Development' | head -1 | grep -oE '[A-F0-9]{40}')"
+IDENTITIES="$(security find-identity -v -p codesigning)"
+SIGN_ID="$(echo "$IDENTITIES" | grep 'Developer ID Application' | head -1 | grep -oE '[A-F0-9]{40}' || true)"
+[ -n "$SIGN_ID" ] || SIGN_ID="$(echo "$IDENTITIES" | grep 'Apple Development' | head -1 | grep -oE '[A-F0-9]{40}' || true)"
 [ -n "$SIGN_ID" ] || { echo "FAILED: no signing identity found"; exit 1; }
 
 (cd "$ROOT" && xcodegen generate --quiet)

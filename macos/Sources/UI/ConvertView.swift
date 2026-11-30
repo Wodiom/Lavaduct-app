@@ -19,21 +19,27 @@ struct ConvertView: View {
         ZStack(alignment: .topTrailing) {
             AmbientBackground()
 
-            VStack(spacing: Theme.Space.lg) {
-                Spacer(minLength: Theme.Space.xl)
-                BrandLockup(subtitle: "Run Chrome extensions in Firefox.")
-                dropCard
-                cta
-                notes
-                if state.calm && !model.installed.isEmpty {
-                    RecentConversions(model: model)
-                        .frame(maxHeight: 200)
+            // The column scrolls once the recent list outgrows the window, as
+            // the Tauri window's page does; until then it stays centered.
+            GeometryReader { geometry in
+                ScrollView(.vertical) {
+                    VStack(spacing: Theme.Space.lg) {
+                        Spacer(minLength: Theme.Space.xl)
+                        BrandLockup(subtitle: "Run Chrome extensions in Firefox.")
+                        dropCard
+                        cta
+                        notes
+                        if state.calm && !model.installed.isEmpty {
+                            RecentConversions(model: model)
+                        }
+                        Spacer(minLength: Theme.Space.lg)
+                    }
+                    .frame(maxWidth: 440)
+                    .frame(maxWidth: .infinity, minHeight: geometry.size.height - Theme.Space.xl * 2)
+                    .padding(Theme.Space.xl)
                 }
-                Spacer(minLength: Theme.Space.lg)
+                .scrollIndicators(.automatic)
             }
-            .frame(maxWidth: 440)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(Theme.Space.xl)
 
             Button {
                 SettingsWindowController.show()

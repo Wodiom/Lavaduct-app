@@ -200,6 +200,9 @@ final class AppModel: ObservableObject {
         plan.start(after: { await license.validateStoredKey() })
         let core = self.core, button = self.button
         Task.detached {
+            // launchd keeps the agent running across an app update, still on
+            // the old build's persist, until it's restarted.
+            if Agent.installed() { try? Agent.install() }
             await core.takeOver(button: button)
             await core.syncButton(button)
         }
