@@ -16,6 +16,7 @@ import {
   type InstalledAddon,
   type LicenseStatus,
   type SettingsTab,
+  type StoreButtonStatus,
 } from "./api";
 
 /*
@@ -125,6 +126,7 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
       ? { installed: null, latest: "2.0.0", usable: false }
       : { installed: "2.0.0", latest: "2.0.0", usable: true };
   const agent: AgentStatus = { installed: true, running: true, lastError: null };
+  let storeButton: StoreButtonStatus = { state: scenario === "nofirefox" ? "noFirefox" : "off", arrivalNote: null };
 
   const progressHandlers = new Set<(p: ConvertProgress) => void>();
   const changedHandlers = new Set<() => void>();
@@ -270,6 +272,22 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
       // The real app relaunches here; the mock just stops having an update.
       appUpdate = null;
     },
+    storeButtonStatus: async () => ({ ...storeButton }),
+    async storeButtonInstall() {
+      await wait(800);
+      if (storeButton.state === "noFirefox") throw new Error("Install Firefox first.");
+      storeButton = { state: "on", arrivalNote: null };
+      return { ...storeButton };
+    },
+    async storeButtonRemove() {
+      await wait(500);
+      if (storeButton.state !== "noFirefox") storeButton = { state: "off", arrivalNote: null };
+      return { ...storeButton };
+    },
+    async storeOpen() {
+      window.open("https://chromewebstore.google.com/", "_blank", "noopener");
+    },
+    storeRequestTake: async () => null,
     checkoutUrl: async (tier, source, count) => `https://buy.polar.sh/viaduct-${tier}?source=${source}&installed=${count}`,
 
     onConvertProgress: (handler) => add(progressHandlers, handler),
@@ -277,6 +295,8 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
     onFreePlanWarning: (handler) => add(warningHandlers, handler),
     onAppUpdateAvailable: (handler) => add(updateHandlers, handler),
     onAppUpdateProgress: (handler) => add(updateProgressHandlers, handler),
+    // Store clicks come from Firefox, which a plain browser doesn't have.
+    onStoreRequest: async () => () => {},
     onFileDrop(handler: (event: FileDropEvent) => void) {
       // A browser hands over file names, not paths; the name is enough here.
       let depth = 0;
@@ -313,6 +333,9 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
     pickSource: async () => "/home/sam/Downloads/Return YouTube Dislike.crx",
     async openSettings(tab: SettingsTab = "general") {
       window.location.hash = `#/settings/${tab}`;
+    },
+    async focusWindow() {
+      window.focus();
     },
     appVersion: async () => "0.1.0",
   };

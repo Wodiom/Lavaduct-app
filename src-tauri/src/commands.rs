@@ -1,14 +1,16 @@
 //! The #[tauri::command] surface the UI calls, and the events it listens to:
-//! "convert-progress" with a `Progress`, "installed-changed" with no payload.
+//! "convert-progress" with a `Progress`, "installed-changed" and "store-request"
+//! with no payload.
 
 use std::sync::Arc;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Runtime, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::convert::{AppCore, ConvertResult, Host, InstalledAddon, Progress};
 use crate::persist::agent;
+use crate::store_button::{self, ButtonFiles, ButtonStatus, Inbox, InstallRequest, StoreRequest};
 use crate::updater::{self, semver_less};
 
 pub type Core = Arc<AppCore>;
@@ -215,4 +217,66 @@ pub async fn engine_update(core: State<'_, Core>) -> Result<EngineStatus, String
     let updater = core.updater();
     updater.update(&mut |_: &str| {}).await?;
     engine_status(core).await
+}
+
+// MARK: Add to Firefox button
+
+/// A request from the store page's button. An install waits for the main
+/// window, which runs it like a pasted store link; a removal runs here.
+pub fn accept_store_request<R: Runtime>(app: &AppHandle<R>, request: StoreRequest) {
+    let core = app.state::<Core>().inner().clone();
+    match request {
+        StoreRequest::Install { id, name } => {
+            core.accept_store_install(&id);
+            app.state::<Inbox>().push(InstallRequest::new(&id, name));
+            let _ = app.emit("store-request", ());
+        }
+        StoreRequest::Remove { id, restart } => {
+            tauri::async_runtime::spawn(async move { core.remove_from_store(&id, restart).await });
+        }
+    }
+}
+
+/// Lavaduct opened again while it runs: bring its window back.
+pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.unminimize();
+        let _ = main.show();
+        let _ = main.set_focus();
+    }
+}
+
+#[tauri::command]
+pub async fn store_button_status(core: State<'_, Core>) -> Result<ButtonStatus, String> {
+    core.button_status().await
+}
+
+#[tauri::command]
+pub async fn store_button_install(core: State<'_, Core>, button: State<'_, ButtonFiles>) -> Result<ButtonStatus, String> {
+    core.install_button(&button).await
+}
+
+/// `restart_firefox` comes after the user agreed to the restart notice.
+#[tauri::command]
+pub async fn store_button_remove(
+    core: State<'_, Core>,
+    button: State<'_, ButtonFiles>,
+    restart_firefox: Option<bool>,
+) -> Result<ButtonStatus, String> {
+    core.remove_button(&button, restart_firefox.unwrap_or(false)).await
+}
+
+/// The Chrome Web Store, in the Firefox Lavaduct installs into: the default
+/// browser may well be Chrome.
+#[tauri::command]
+pub async fn store_open(core: State<'_, Core>) -> Result<(), String> {
+    let (_, firefox, _) = core.firefox_setup().await?;
+    let firefox = firefox.ok_or(crate::convert::NO_FIREFOX)?;
+    store_button::open_in_firefox(&firefox, store_button::STORE_URL)
+}
+
+/// The oldest store install waiting for the main window.
+#[tauri::command]
+pub fn store_request_take(inbox: State<'_, Inbox>) -> Option<InstallRequest> {
+    inbox.take()
 }

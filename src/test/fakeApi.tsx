@@ -57,6 +57,7 @@ export function fakeApi(overrides: Partial<Api> = {}) {
   const changed = new Set<() => void>();
   const updates = new Set<(u: AppUpdate) => void>();
   const updateProgress = new Set<(p: AppUpdateProgress) => void>();
+  const storeRequests = new Set<() => void>();
   const listen = <T,>(set: Set<T>) => (handler: T) => {
     set.add(handler);
     return Promise.resolve(() => void set.delete(handler));
@@ -95,10 +96,17 @@ export function fakeApi(overrides: Partial<Api> = {}) {
     onAppUpdateAvailable: vi.fn(listen(updates)),
     onAppUpdateProgress: vi.fn(listen(updateProgress)),
     onFileDrop: vi.fn(async () => () => {}),
+    storeButtonStatus: vi.fn(async () => ({ state: "off" as const, arrivalNote: null })),
+    storeButtonInstall: vi.fn(async () => ({ state: "on" as const, arrivalNote: null })),
+    storeButtonRemove: vi.fn(async () => ({ state: "off" as const, arrivalNote: null })),
+    storeOpen: vi.fn(async () => {}),
+    storeRequestTake: vi.fn(async () => null),
+    onStoreRequest: vi.fn(listen(storeRequests)),
     openUrl: vi.fn(async () => {}),
     openPath: vi.fn(async () => {}),
     pickSource: vi.fn(async () => "/home/sam/Downloads/Dark Reader.crx"),
     openSettings: vi.fn(async () => {}),
+    focusWindow: vi.fn(async () => {}),
     appVersion: vi.fn(async () => "0.1.0"),
     ...overrides,
   };
@@ -108,6 +116,7 @@ export function fakeApi(overrides: Partial<Api> = {}) {
     emitInstalledChanged: () => changed.forEach((h) => h()),
     emitAppUpdate: (u: AppUpdate) => updates.forEach((h) => h(u)),
     emitAppUpdateProgress: (p: AppUpdateProgress) => updateProgress.forEach((h) => h(p)),
+    emitStoreRequest: () => storeRequests.forEach((h) => h()),
   };
 }
 

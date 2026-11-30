@@ -1,8 +1,10 @@
 // End-to-end check of a built Lavaduct: converts the fixture extension with the
 // app's headless entry into a throwaway Firefox profile, checks persist keeps
 // it, quits and reopens that Firefox and checks the agent loads it again,
-// then removes it. On macOS it first keeps a stand-in for Viaduct 1.5's Add to
-// Firefox button, which the app has to drop before its install.
+// then removes it. First it talks to the app as Firefox talks to the Add to
+// Firefox button's native host. On macOS it also keeps a stand-in for Viaduct
+// 1.5's Add to Firefox button, which the app has to swap for its own before
+// its install.
 //
 // Usage: node tests/e2e.mjs --app <lavaduct-app binary> --resources <app resource dir> [--firefox <binary>]
 // On macOS the binary is Lavaduct.app/Contents/MacOS/lavaduct-app and the
@@ -107,6 +109,34 @@ function openFirefox(binary) {
 }
 
 const viaductButton = "store-button@viaduct.magicelklabs.com";
+const lavaductButton = "store-button@lavaduct.wodiom.com";
+
+/** One message to the app in native host mode, framed as Firefox frames it. */
+function askHost(message) {
+  const json = Buffer.from(JSON.stringify(message));
+  const header = Buffer.alloc(4);
+  header.writeUInt32LE(json.length);
+  const run = spawnSync(values.app, [join(work, "com.wodiom.lavaduct.json"), lavaductButton], {
+    env,
+    input: Buffer.concat([header, json]),
+    timeout: 30 * 1000,
+  });
+  const out = run.stdout ?? Buffer.alloc(0);
+  if (out.length < 4 || out.length < 4 + out.readUInt32LE(0)) {
+    throw new Error(`e2e: the native host answered ${JSON.stringify(message)} with ${out.length} bytes (exit ${run.status}): ${run.stderr}`);
+  }
+  return JSON.parse(out.subarray(4, 4 + out.readUInt32LE(0)).toString("utf-8"));
+}
+
+/** The host manifest the app wrote for this binary, which the run leaves behind otherwise. */
+function removeHostManifest() {
+  if (process.platform !== "darwin") return;
+  const file = join(process.env.HOME, "Library/Application Support/Mozilla/NativeMessagingHosts/com.wodiom.lavaduct.json");
+  try {
+    if (realpathSync(JSON.parse(readFileSync(file, "utf-8")).path) === realpathSync(values.app)) rmSync(file);
+  } catch {}
+}
+
 let id;
 let failed = false;
 try {
@@ -123,6 +153,14 @@ try {
       throw new Error(`e2e: persist doesn't find ${values.firefox}, so the app would pick another Firefox. It finds: ${found.join(", ")}`);
     }
   }
+  const storeId = "a".repeat(32);
+  const progress = askHost({ type: "progress", id: storeId, since: Date.now() });
+  if (progress.state !== "waiting") throw new Error(`e2e: the native host's progress answer: ${JSON.stringify(progress)}`);
+  const installed = askHost({ type: "installed", id: storeId });
+  if (installed.installed !== false) throw new Error(`e2e: the native host's installed answer: ${JSON.stringify(installed)}`);
+  const refused = askHost({ type: "install", id: "../not-an-id" });
+  if (refused.state !== "unknown" || !refused.error) throw new Error(`e2e: the native host took a bad id: ${JSON.stringify(refused)}`);
+  console.log("the native host answers the Add to Firefox button");
   if (process.platform === "darwin") {
     const button = join(work, "store-button");
     mkdirSync(button);
@@ -146,7 +184,10 @@ try {
   if (!listed.addons.some((a) => a.id === id)) throw new Error(`e2e: persist list doesn't have ${id}: ${JSON.stringify(listed)}`);
   console.log(`persist keeps ${id}`);
   if (listed.addons.some((a) => a.id === viaductButton)) throw new Error(`e2e: the app left Viaduct's button kept: ${JSON.stringify(listed)}`);
-  if (process.platform === "darwin") console.log("the app dropped Viaduct's button");
+  if (process.platform === "darwin") {
+    if (!listed.addons.some((a) => a.id === lavaductButton)) throw new Error(`e2e: the app didn't put its own button in: ${JSON.stringify(listed)}`);
+    console.log("the app swapped Viaduct's button for its own");
+  }
 
   const firefox = values.firefox ?? persist("profiles").firefoxes.find((f) => f.channel === "release")?.path;
   if (!firefox) throw new Error("e2e: no Firefox to reopen");
@@ -180,10 +221,13 @@ try {
     }
   }
   try {
-    if (persist("list").addons.some((a) => a.id === viaductButton)) persist("uninstall", viaductButton, "--profile", profile);
+    for (const button of [viaductButton, lavaductButton]) {
+      if (persist("list").addons.some((a) => a.id === button)) persist("uninstall", button, "--profile", profile);
+    }
   } catch (err) {
     console.error(err.message ?? err);
   }
+  removeHostManifest();
   if (failed) console.error(showAgentLog());
   rmSync(work, { recursive: true, force: true, maxRetries: 5 });
 }

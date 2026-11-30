@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { useApi, type FirefoxSetup, type InstalledAddon, type LicenseStatus } from "../api";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useApi, type FirefoxSetup, type InstalledAddon, type LicenseStatus, type StoreRequest } from "../api";
 import {
   Badge,
   BrandLockup,
@@ -28,7 +28,7 @@ import { ConversionOrbit } from "./ConversionOrbit";
 import { ActivationSheet } from "./License";
 import { ExtensionTile } from "./parts";
 import { RecentConversions } from "./RecentConversions";
-import { useConversion, type ConversionState } from "./useConversion";
+import { useConversion, type ConversionState, type Source } from "./useConversion";
 import "./Convert.css";
 
 /** How many orbiting parts each stage has absorbed (ConvertPhase.track index). */
@@ -42,6 +42,12 @@ function absorbedFor(state: ConversionState): number {
     default:
       return 0;
   }
+}
+
+/** What the card calls a store request: the page's name, else the link's. */
+function storeSource(request: StoreRequest): Source {
+  const name = request.name ?? parseStoreLink(request.source)?.name ?? request.id;
+  return { value: request.source, name, fromStore: true };
 }
 
 /** Before Rust's first report a run is unpacking, or downloading a store link. */
@@ -60,9 +66,13 @@ export default function Convert() {
   const installed = useInstalled();
   const license = useLicense();
   const [paywall, setPaywall] = useState(false);
-  const { state, choose, reset, start, cancel, complete } = useConversion(() => {
+  // The source the last store request started, so its free-limit paywall can come to the front.
+  const storeRun = useRef<Source | null>(null);
+  const { state, choose, reset, start, run, cancel, complete } = useConversion((source) => {
     void license.reload();
     setPaywall(true);
+    // The click came from Firefox, so Lavaduct is likely behind it.
+    if (source === storeRun.current) void api.focusWindow();
   });
   const setup = useLoaded<FirefoxSetup>(() => api.firefoxSetup());
   const [dragging, setDragging] = useState(false);
@@ -74,6 +84,54 @@ export default function Convert() {
   // Drops arrive on a listener set up once; it reads the phase through this.
   const canDropRef = useRef(canDrop);
   canDropRef.current = canDrop;
+  // Store requests wait for a calm window. One behind the paywall still runs,
+  // so its store page hears about the free limit instead of waiting.
+  const canTake = canDrop;
+  const canTakeRef = useRef(canTake);
+  canTakeRef.current = canTake;
+
+  // Add to Firefox clicks on store pages queue up in Rust. Each one converts
+  // right away when the window is free, or once the run in progress ends.
+  const taking = useRef(false);
+  const askAgain = useRef(false);
+  const held = useRef<Source | null>(null);
+  const takeRequest = useCallback(async () => {
+    if (taking.current) {
+      // One that arrived mid-ask could otherwise sit in the queue until the next run ends.
+      askAgain.current = true;
+      return;
+    }
+    if (!canTakeRef.current) return;
+    taking.current = true;
+    askAgain.current = false;
+    try {
+      if (!held.current) {
+        const request = await api.storeRequestTake();
+        if (request) held.current = storeSource(request);
+      }
+      // Something else may have started while asking; then it waits for the next calm moment.
+      const source = held.current;
+      if (source && canTakeRef.current) {
+        held.current = null;
+        storeRun.current = source;
+        // Busy from here on, even before the next render says so.
+        canTakeRef.current = false;
+        void run(source);
+      }
+    } catch {
+      // Nothing to show; the next request or calm moment asks again.
+    } finally {
+      taking.current = false;
+    }
+    if (askAgain.current) void takeRequest();
+  }, [api, run]);
+
+  useEvent(() => api.onStoreRequest(() => void takeRequest()), [api, takeRequest]);
+
+  // On launch, and whenever the window settles after a run.
+  useEffect(() => {
+    if (canTake) void takeRequest();
+  }, [canTake, takeRequest]);
 
   useEvent(
     () =>

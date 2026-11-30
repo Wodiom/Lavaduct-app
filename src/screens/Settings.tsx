@@ -1,6 +1,7 @@
 import { useEffect, useState, type ComponentType, type SVGProps } from "react";
 import {
   APP_UP_TO_DATE,
+  FIREFOX_RESTART,
   useApi,
   type AgentStatus,
   type AppUpdate,
@@ -9,6 +10,7 @@ import {
   type FirefoxSetup,
   type InstalledAddon,
   type SettingsTab,
+  type StoreButtonStatus,
 } from "../api";
 import {
   Badge,
@@ -472,6 +474,8 @@ function ExtensionsPage({
   return (
     <>
       <Card glass title="Chrome Web Store" symbol={<CompassIcon />} className="settings__card">
+        <StoreButtonRow />
+        <Divider />
         {/* Without a license the switch reads, and stays, off. */}
         <Toggle checked={autoUpdate} disabled={!licensed || !setup} onChange={(on) => void change({ autoUpdate: on })}>
           Update Chrome Web Store extensions weekly
@@ -492,6 +496,114 @@ function ExtensionsPage({
         {installed.length > 0 && <InstalledList installed={installed} setup={setup} />}
       </Card>
     </>
+  );
+}
+
+/**
+ * Settings → Extensions → Chrome Web Store: the Add to Firefox button on store
+ * pages in Firefox, with its install and removal. Free, like converting itself.
+ */
+function StoreButtonRow() {
+  const api = useApi();
+  const status = useLoaded<StoreButtonStatus>(() => api.storeButtonStatus());
+  const [working, setWorking] = useState<"installing" | "removing" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmRestart, setConfirmRestart] = useState(false);
+
+  async function perform(action: "installing" | "removing", request: () => Promise<StoreButtonStatus>) {
+    setWorking(action);
+    setError(null);
+    try {
+      status.set(await request());
+    } catch (e) {
+      const message = (e as Error).message;
+      // Firefox only lets go of it by restarting, which needs a yes first.
+      if (action === "removing" && message === FIREFOX_RESTART) setConfirmRestart(true);
+      else setError(message);
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function openStore() {
+    setError(null);
+    try {
+      await api.storeOpen();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  const state = status.data?.state ?? null;
+  let actions = null;
+  if (working) {
+    actions = (
+      <Button variant="tertiary" disabled>
+        {working === "installing" ? "Installing…" : "Removing…"}
+      </Button>
+    );
+  } else if (state === "on") {
+    actions = (
+      <>
+        <Button variant="tertiary" onClick={() => void openStore()}>
+          Open Store
+        </Button>
+        <Button variant="tertiary" onClick={() => void perform("removing", () => api.storeButtonRemove())}>
+          Remove
+        </Button>
+      </>
+    );
+  } else if (state != null) {
+    actions = (
+      <Button
+        variant="tertiary"
+        disabled={state === "noFirefox"}
+        onClick={() => void perform("installing", () => api.storeButtonInstall())}
+      >
+        Install
+      </Button>
+    );
+  }
+
+  let caption: string | null = null;
+  if (state === "off") caption = "Adds an Add to Firefox button to Chrome Web Store pages in Firefox.";
+  else if (state === "noFirefox") caption = "Install Firefox first.";
+  else if (state === "on") caption = status.data?.arrivalNote ?? null;
+
+  return (
+    <div className="settings__group settings__group--tight">
+      <div className="settings__row">
+        <span className="settings__row-label">
+          Add to Firefox button
+          {state === "on" && <Badge tone="green">ON</Badge>}
+        </span>
+        {actions && <span className="settings__row-actions">{actions}</span>}
+      </div>
+      {caption && <p className="settings__notes type-caption">{caption}</p>}
+      {error && <p className="settings__error type-caption">{error}</p>}
+      <Sheet
+        open={confirmRestart}
+        onClose={() => setConfirmRestart(false)}
+        width={300}
+        title="Remove the Add to Firefox button?"
+      >
+        <p className="vd-alert__message type-caption">{FIREFOX_RESTART}</p>
+        <div className="vd-alert__actions">
+          <Button variant="tertiary" onClick={() => setConfirmRestart(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => {
+              setConfirmRestart(false);
+              void perform("removing", () => api.storeButtonRemove(true));
+            }}
+          >
+            Restart Firefox
+          </Button>
+        </div>
+      </Sheet>
+    </div>
   );
 }
 

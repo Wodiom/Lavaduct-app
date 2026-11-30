@@ -54,7 +54,28 @@ agent still runs, Lavaduct installs nothing and says to update Viaduct: two
 agents would load every add-on twice, and only Viaduct can remove its own.
 Once Viaduct 1.6 has removed it, Lavaduct drops Viaduct's Add to Firefox
 button, brings over Viaduct's records of the kept add-ons and sets up its own
-agent.
+agent, then puts its own Add to Firefox button where Viaduct's was.
+
+## The Add to Firefox button
+
+`store-button/` is a small Firefox add-on that puts an Add to Firefox button
+on Chrome Web Store pages. Settings → Extensions installs it through persist
+like any other add-on, stamped with the app's version so persist reloads it
+after an update, and writes the native messaging manifest for
+`com.wodiom.lavaduct` (`~/Library/Application Support/Mozilla/NativeMessagingHosts`
+on macOS, `~/.mozilla/native-messaging-hosts` on Linux, a file in the app's
+settings folder plus `HKCU\Software\Mozilla\NativeMessagingHosts` on Windows).
+Each launch points that manifest at the running copy and updates old copies of
+the add-on.
+
+Firefox starts `lavaduct-app` itself as the host (`native_host.rs`), once per
+message. An install or removal starts the app with `--store install <id>` or
+`--store remove <id>`; a running Lavaduct gets the request through the
+single-instance plugin. Installs run in the main window like a pasted store
+link, and every step goes to `store-status.json` in the settings folder, which
+the host reads when the page polls for progress. The Snap and Flatpak builds
+of Firefox run in a sandbox that may not let them start a host outside it, so
+the button may not reach Lavaduct there; pasting the link still works.
 
 ## Layout
 

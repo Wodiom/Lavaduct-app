@@ -44,7 +44,8 @@
     ],
     "resources": {
       "resources/node/": "node/",
-      "resources/firefox/": "firefox/"
+      "resources/firefox/": "firefox/",
+      "../store-button/": "store-button/"
     },
     "windows": {
       "nsis": {

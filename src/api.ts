@@ -4,6 +4,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 import { createMockApi } from "./api.mock";
@@ -145,6 +146,23 @@ export interface FreePlanWarning {
   daysLeft: number;
 }
 
+/** Settings → Extensions → the Add to Firefox button on Chrome Web Store pages. */
+export interface StoreButtonStatus {
+  state: "on" | "off" | "noFirefox";
+  /** Set right after an install that only arrives the next time Firefox opens. */
+  arrivalNote: string | null;
+}
+
+/** An Add to Firefox click on a store page, waiting for the main window to convert it. */
+export interface StoreRequest {
+  /** Chrome Web Store id. */
+  id: string;
+  /** What `convert` takes: https://chromewebstore.google.com/detail/<id> */
+  source: string;
+  /** The name the store page showed; null when it sent none. */
+  name: string | null;
+}
+
 export type Unlisten = () => void;
 
 /** A drag over the window: where it is, and the paths once dropped. */
@@ -179,6 +197,14 @@ export interface Api {
   appUpdateCheck(): Promise<AppUpdate | null>;
   /** Downloads and installs the update, then relaunches. */
   appUpdateInstall(): Promise<void>;
+  storeButtonStatus(): Promise<StoreButtonStatus>;
+  storeButtonInstall(): Promise<StoreButtonStatus>;
+  /** Rejects with FIREFOX_RESTART until `restartFirefox` allows the restart. */
+  storeButtonRemove(restartFirefox?: boolean): Promise<StoreButtonStatus>;
+  /** The Chrome Web Store in the Firefox the button lives in. */
+  storeOpen(): Promise<void>;
+  /** The oldest store install waiting, taken off the queue; null when none is. */
+  storeRequestTake(): Promise<StoreRequest | null>;
 
   onConvertProgress(handler: (progress: ConvertProgress) => void): Promise<Unlisten>;
   onInstalledChanged(handler: () => void): Promise<Unlisten>;
@@ -186,6 +212,8 @@ export interface Api {
   onAppUpdateAvailable(handler: (update: AppUpdate) => void): Promise<Unlisten>;
   onAppUpdateProgress(handler: (progress: AppUpdateProgress) => void): Promise<Unlisten>;
   onFileDrop(handler: (event: FileDropEvent) => void): Promise<Unlisten>;
+  /** A store install is waiting; take it with `storeRequestTake`. */
+  onStoreRequest(handler: () => void): Promise<Unlisten>;
 
   /** A web page in the default browser. */
   openUrl(url: string): Promise<void>;
@@ -199,6 +227,8 @@ export interface Api {
   pickSource(): Promise<string | null>;
   /** Settings is its own window, as on macOS. */
   openSettings(tab?: SettingsTab): Promise<void>;
+  /** Brings the main window to the front. */
+  focusWindow(): Promise<void>;
   appVersion(): Promise<string>;
 }
 
@@ -236,12 +266,18 @@ export function createTauriApi(): Api {
     checkoutUrl: (tier, source, installed) => call("checkout_url", { tier, source, installed }),
     appUpdateCheck: () => call("app_update_check"),
     appUpdateInstall: () => call("app_update_install"),
+    storeButtonStatus: () => call("store_button_status"),
+    storeButtonInstall: () => call("store_button_install"),
+    storeButtonRemove: (restartFirefox = false) => call("store_button_remove", { restartFirefox }),
+    storeOpen: () => call("store_open"),
+    storeRequestTake: () => call("store_request_take"),
 
     onConvertProgress: (handler) => subscribe("convert-progress", handler),
     onInstalledChanged: (handler) => subscribe<null>("installed-changed", () => handler()),
     onFreePlanWarning: (handler) => subscribe("free-plan-warning", handler),
     onAppUpdateAvailable: (handler) => subscribe("app-update-available", handler),
     onAppUpdateProgress: (handler) => subscribe("app-update-progress", handler),
+    onStoreRequest: (handler) => subscribe<null>("store-request", () => handler()),
     onFileDrop(handler) {
       return getCurrentWebview().onDragDropEvent(({ payload }) => {
         if (payload.type === "enter") handler({ type: "enter" });
@@ -278,6 +314,7 @@ export function createTauriApi(): Api {
         center: true,
       });
     },
+    focusWindow: () => getCurrentWindow().setFocus(),
     appVersion: getVersion,
   };
 }

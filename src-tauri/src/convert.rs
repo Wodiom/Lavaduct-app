@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 use crate::cli::{self, Ending, Phase, Runtime, Spec, Watch};
 use crate::persist::{self, Client, NodePersist, Persist, PersistError, PersistResult};
+use crate::store_button;
 use crate::updater::{self, Updater};
 
 // MARK: - Copy
@@ -719,6 +720,14 @@ impl History {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub const VIADUCT_STORE_BUTTON: &str = "store-button@viaduct.magicelklabs.com";
 
+/// What taking over from Viaduct left: how many add-ons persist still keeps,
+/// and the Viaduct buttons it removed, which Lavaduct's own replace.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub struct TakeOver {
+    pub kept: usize,
+    pub viaduct_buttons: Vec<persist::PersistAddon>,
+}
+
 /// Viaduct for Mac's conversion history (its `conversionHistory` default),
 /// or nothing when there's none to read.
 #[cfg(target_os = "macos")]
@@ -921,7 +930,7 @@ pub struct InstalledAddon {
 }
 
 pub struct Core<P: Client = NodePersist, C: Converter = NodeConverter> {
-    paths: Paths,
+    pub(crate) paths: Paths,
     pub persist: Persist<P>,
     converter: C,
     host: Arc<dyn Host>,
@@ -934,6 +943,12 @@ pub struct Core<P: Client = NodePersist, C: Converter = NodeConverter> {
     /// would race into the same output folder and persist.
     slot: tokio::sync::Mutex<()>,
     log: Mutex<VecDeque<String>>,
+    /// What the Chrome Web Store page's Add to Firefox button reads back.
+    pub(crate) store_status: store_button::Board,
+    /// The store extension the running conversion is for, and when it started.
+    store_run: Mutex<Option<(String, i64)>>,
+    /// The button's last install, while it waits for Firefox to open the profile.
+    pub(crate) button_arrival: Mutex<Option<store_button::Arrival>>,
 }
 
 /// Clears the user-run flag however the run ends.
@@ -968,24 +983,26 @@ impl AppCore {
 
     /// On a Mac, take over the add-ons Viaduct 1.5 kept in the shared state
     /// folder once its agent is gone, and set up Lavaduct's agent to load
-    /// them. Runs at every launch; each step only does what's still missing.
-    /// A test's state folder (`LAVADUCT_STATE_DIR`) never held Viaduct's
-    /// add-ons, so it skips the history.
+    /// them. Viaduct's Add to Firefox button gives way to Lavaduct's. Runs at
+    /// every launch; each step only does what's still missing. A test's
+    /// state folder (`LAVADUCT_STATE_DIR`) never held Viaduct's add-ons, so
+    /// it skips the history.
     #[cfg(target_os = "macos")]
-    pub async fn take_over(&self) {
+    pub async fn take_over(&self, button: &store_button::ButtonFiles) {
         use crate::persist::agent;
         let checked = tauri::async_runtime::spawn_blocking(|| (agent::viaduct_running(), agent::overridden())).await;
         let Ok((false, overridden)) = checked else { return };
         let history = (!overridden).then_some(viaduct_history as fn() -> Vec<ConversionRecord>);
-        let Ok(kept) = self.take_over_from_viaduct(history).await else { return };
+        let Ok(took) = self.take_over_from_viaduct(history).await else { return };
         let client = self.persist.client();
-        if kept > 0
+        if took.kept > 0
             && !agent::installed()
             && let (Some(node), Some(script)) = (&client.node, &client.script)
             && let Err(error) = agent::install(node, script)
         {
             self.push_log(&error);
         }
+        self.replace_viaduct_buttons(button, &took.viaduct_buttons).await;
     }
 }
 
@@ -994,6 +1011,7 @@ impl<P: Client, C: Converter> Core<P, C> {
         let history = History::load(paths.config.join("history.json"));
         let settings = Settings::load(&paths.config.join("settings.json"));
         Core {
+            store_status: store_button::Board::new(&paths.config),
             paths,
             persist: Persist::new(persist),
             converter,
@@ -1004,6 +1022,8 @@ impl<P: Client, C: Converter> Core<P, C> {
             cancel: Mutex::new(None),
             slot: tokio::sync::Mutex::new(()),
             log: Mutex::new(VecDeque::new()),
+            store_run: Mutex::new(None),
+            button_arrival: Mutex::new(None),
         }
     }
 
@@ -1037,7 +1057,7 @@ impl<P: Client, C: Converter> Core<P, C> {
         self.log.lock().unwrap().iter().cloned().collect()
     }
 
-    fn push_log(&self, line: &str) {
+    pub(crate) fn push_log(&self, line: &str) {
         let mut log = self.log.lock().unwrap();
         log.push_back(line.to_string());
         if log.len() > 5000 {
@@ -1126,7 +1146,7 @@ impl<P: Client, C: Converter> Core<P, C> {
             Ending::TimedOut => return Err(RunError::TimedOut),
         }
         let staged = staged_extension(&out).ok_or(RunError::NothingStaged)?;
-        self.host.progress(&Progress::installing());
+        self.report(&Progress::installing());
         self.persist
             .install(&staged, profile, firefox, restart, launch, log)
             .await
@@ -1134,8 +1154,13 @@ impl<P: Client, C: Converter> Core<P, C> {
     }
 
     /// A conversion the user started, from a store link or ID or a file.
+    /// One from the Chrome Web Store also reports to the store page.
     pub async fn convert(&self, source: &str) -> Result<ConvertResult, String> {
+        let store = store_id(source).map(|id| (id, store_button::now_ms()));
         if !self.host.can_convert() {
+            if let Some((id, started)) = &store {
+                self.store_status.set(id, store_button::install_outcome(&Err(FREE_LIMIT.into()), *started));
+            }
             return Err(FREE_LIMIT.into());
         }
         if self.user_run.swap(true, Ordering::SeqCst) {
@@ -1144,13 +1169,33 @@ impl<P: Client, C: Converter> Core<P, C> {
         let _running = UserRun(&self.user_run);
         let cancel = CancellationToken::new();
         *self.cancel.lock().unwrap() = Some(cancel.clone());
+        *self.store_run.lock().unwrap() = store.clone();
         self.log.lock().unwrap().clear();
         let result = self.convert_inner(source, cancel).await;
         *self.cancel.lock().unwrap() = None;
+        *self.store_run.lock().unwrap() = None;
         if let Err(error) = &result {
             self.push_log(&format!("✗ {error}"));
         }
+        if let Some((id, started)) = &store {
+            self.store_status.set(id, store_button::install_outcome(&result, *started));
+        }
         result
+    }
+
+    /// A conversion the user started is running.
+    pub fn converting(&self) -> bool {
+        self.user_run.load(Ordering::SeqCst)
+    }
+
+    /// A step of the user's conversion, for the window and, for a store
+    /// extension, its store page.
+    fn report(&self, progress: &Progress) {
+        self.host.progress(progress);
+        let run = self.store_run.lock().unwrap().clone();
+        if let Some((id, started)) = run {
+            self.store_status.set(&id, store_button::progress_status(progress, started));
+        }
     }
 
     pub fn cancel(&self) {
@@ -1167,7 +1212,7 @@ impl<P: Client, C: Converter> Core<P, C> {
         let store = store_id(source);
         let input = match &store {
             Some(id) => {
-                self.host.progress(&Progress::downloading("Downloading from the Chrome Web Store"));
+                self.report(&Progress::downloading("Downloading from the Chrome Web Store"));
                 self.push_log(&format!("→ Downloading {id} from the Chrome Web Store…"));
                 let downloads = self.paths.cache.join("downloads");
                 tokio::select! {
@@ -1191,7 +1236,7 @@ impl<P: Client, C: Converter> Core<P, C> {
             .unwrap_or_else(|| "extension".into());
 
         if !self.converter.engine_current() {
-            self.host.progress(&Progress::downloading("Installing the converter"));
+            self.report(&Progress::downloading("Installing the converter"));
             self.push_log("→ Installing the lavaduct engine from npm…");
         }
         let mut engine_log = |line: &str| self.push_log(line);
@@ -1213,7 +1258,7 @@ impl<P: Client, C: Converter> Core<P, C> {
             }
         };
 
-        self.host.progress(&Progress::phase(Phase::Extracting));
+        self.report(&Progress::phase(Phase::Extracting));
         let args = convert_args(&input, &output_dir(&app_name, &self.paths.cache));
         self.push_log(&format!(
             "$ lavaduct {}",
@@ -1230,7 +1275,7 @@ impl<P: Client, C: Converter> Core<P, C> {
                 && next > reached
             {
                 reached = next;
-                self.host.progress(&Progress::phase(next));
+                self.report(&Progress::phase(next));
             }
         };
         let persist_log = |line: &str| self.push_log(line);
@@ -1282,7 +1327,7 @@ impl<P: Client, C: Converter> Core<P, C> {
         self.host.spend_free_conversion();
         self.host.free_plan_changed();
         self.host.installed_changed();
-        self.host.progress(&Progress::done());
+        self.report(&Progress::done());
 
         Ok(ConvertResult {
             arrival_note: result.pending.then(|| persist::arrival_note(target.waits_for_profile.as_deref())),
@@ -1297,7 +1342,15 @@ impl<P: Client, C: Converter> Core<P, C> {
     /// profile's last load. Records whose add-on persist dropped go.
     pub async fn installed(&self) -> Result<Vec<InstalledAddon>, String> {
         let asked = Utc::now();
-        let kept = self.persist.list().await.map_err(|e| e.to_string())?;
+        let kept: Vec<persist::PersistAddon> = self
+            .persist
+            .list()
+            .await
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            // The Add to Firefox buttons are Lavaduct's own, not something it converted.
+            .filter(|a| a.id != store_button::BUTTON_ID && a.id != VIADUCT_STORE_BUTTON)
+            .collect();
         self.prune(&kept, asked);
         let loads = self.persist.status().await.map(|s| s.profiles).unwrap_or_default();
         let history = self.history.lock().unwrap();
@@ -1546,14 +1599,18 @@ impl<P: Client, C: Converter> Core<P, C> {
     /// its Add to Firefox button, which reaches nothing once Viaduct 1.6
     /// deletes its native host, then bring over its records once (`viaduct`
     /// reads them; none skips this). A button persist can't remove now stays
-    /// for the next launch. Returns how many add-ons persist still keeps.
+    /// for the next launch.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub async fn take_over_from_viaduct(&self, viaduct: Option<impl FnOnce() -> Vec<ConversionRecord>>) -> Result<usize, PersistError> {
+    pub async fn take_over_from_viaduct(&self, viaduct: Option<impl FnOnce() -> Vec<ConversionRecord>>) -> Result<TakeOver, PersistError> {
         let mut kept = self.persist.list().await?;
         let buttons: Vec<persist::PersistAddon> = kept.iter().filter(|a| a.id == VIADUCT_STORE_BUTTON).cloned().collect();
+        let mut removed = Vec::new();
         for button in buttons {
             match self.persist.uninstall(&button.id, Some(&button.profile_path), false).await {
-                Ok(()) => kept.retain(|a| !(a.id == button.id && a.profile_path == button.profile_path)),
+                Ok(()) => {
+                    kept.retain(|a| !(a.id == button.id && a.profile_path == button.profile_path));
+                    removed.push(button);
+                }
                 Err(error) => self.push_log(&format!("Couldn't remove Viaduct's Add to Firefox button yet: {error}")),
             }
         }
@@ -1566,7 +1623,10 @@ impl<P: Client, C: Converter> Core<P, C> {
             let _ = std::fs::create_dir_all(&self.paths.config);
             let _ = std::fs::write(&marker, "");
         }
-        Ok(kept.len())
+        Ok(TakeOver {
+            kept: kept.len(),
+            viaduct_buttons: removed,
+        })
     }
 
     // MARK: Free plan
@@ -2326,8 +2386,9 @@ mod tests {
             safari,
         ];
 
-        let kept = core.take_over_from_viaduct(Some(|| viaduct.clone())).await.unwrap();
-        assert_eq!(kept, 2);
+        let took = core.take_over_from_viaduct(Some(|| viaduct.clone())).await.unwrap();
+        assert_eq!(took.kept, 2);
+        assert_eq!(took.viaduct_buttons, vec![addon(VIADUCT_STORE_BUTTON, "/profiles/a")]);
         assert_eq!(
             f.fake.state.lock().unwrap().uninstalls,
             vec![crate::persist::tests::Uninstall {
@@ -2347,7 +2408,8 @@ mod tests {
 
         // The records come over once; the button check runs every time.
         let again = core.take_over_from_viaduct(Some(|| viaduct.clone())).await.unwrap();
-        assert_eq!(again, 1);
+        assert_eq!(again.kept, 1);
+        assert!(again.viaduct_buttons.is_empty());
         assert_eq!(core.records().len(), 1);
     }
 
@@ -2361,9 +2423,121 @@ mod tests {
         }
         let core = core(&f, staging_cli(0));
         let none: Option<fn() -> Vec<ConversionRecord>> = None;
-        assert_eq!(core.take_over_from_viaduct(none).await.unwrap(), 1);
+        let took = core.take_over_from_viaduct(none).await.unwrap();
+        assert_eq!(took.kept, 1);
+        assert!(took.viaduct_buttons.is_empty());
         assert!(!f.paths.config.join("viaduct-history-imported").exists());
         assert!(core.log_lines().iter().any(|l| l.contains("Add to Firefox button")));
+    }
+
+    // The Add to Firefox button
+
+    const STORE_ID: &str = "eimadpbcbfnmbkopoojfekhnkhdbieeh";
+
+    fn button_files(f: &Fixture) -> store_button::ButtonFiles {
+        let addon = f.paths.data.join("bundled-store-button");
+        std::fs::create_dir_all(&addon).unwrap();
+        std::fs::write(addon.join("manifest.json"), r#"{"name":"Lavaduct","version":"0.0.0"}"#).unwrap();
+        std::fs::write(addon.join("content.js"), "// page").unwrap();
+        store_button::ButtonFiles {
+            addon: Some(addon),
+            host: Some(PathBuf::from("/apps/lavaduct-app")),
+            manifest: Some(f.paths.data.join("hosts").join("com.wodiom.lavaduct.json")),
+            registry: false,
+            version: "2.1.0".into(),
+        }
+    }
+
+    fn staged_version(staged: &Path) -> String {
+        let manifest: serde_json::Value = serde_json::from_slice(&std::fs::read(staged.join("manifest.json")).unwrap()).unwrap();
+        manifest["version"].as_str().unwrap().to_string()
+    }
+
+    #[tokio::test]
+    async fn installing_the_button_stages_this_build_and_connects_the_host() {
+        let f = fixture();
+        f.fake.state.lock().unwrap().install_result = Some(Ok(result(store_button::BUTTON_ID, "/profiles/a", true)));
+        let files = button_files(&f);
+        let core = core(&f, staging_cli(0));
+
+        let status = core.install_button(&files).await.unwrap();
+        assert_eq!(status.state, store_button::ButtonState::On);
+        assert_eq!(status.arrival_note.as_deref(), Some("Arrives the next time you open Firefox."));
+        let install = f.fake.state.lock().unwrap().installs[0].clone();
+        assert_eq!(staged_version(&install.staged), "2.1.0");
+        assert!(install.staged.join("content.js").is_file());
+        assert_eq!((install.profile.as_deref(), install.restart, install.launch), (Some("/profiles/a"), false, true));
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(files.manifest.as_ref().unwrap()).unwrap()).unwrap();
+        assert_eq!(manifest["path"], "/apps/lavaduct-app");
+        // It's Lavaduct's own, not something it converted.
+        assert!(core.installed().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn removing_the_button_waits_for_a_yes_to_restart_firefox() {
+        let f = fixture();
+        let files = button_files(&f);
+        store_button::register_host(&files).unwrap();
+        {
+            let mut s = f.fake.state.lock().unwrap();
+            s.kept = vec![addon(store_button::BUTTON_ID, "/profiles/a")];
+            s.uninstall_error = Some(PersistError::Failed("Firefox has /profiles/a open and has to restart".into()));
+        }
+        let core = core(&f, staging_cli(0));
+        assert_eq!(core.remove_button(&files, false).await, Err(persist::RESTART_NOTICE.to_string()));
+        assert!(files.manifest.as_ref().unwrap().exists());
+
+        f.fake.state.lock().unwrap().uninstall_error = None;
+        let status = core.remove_button(&files, true).await.unwrap();
+        assert_eq!(status.state, store_button::ButtonState::Off);
+        assert!(f.fake.state.lock().unwrap().uninstalls.last().unwrap().restart);
+        assert!(!files.manifest.as_ref().unwrap().exists());
+    }
+
+    #[tokio::test]
+    async fn a_launch_brings_old_copies_of_the_button_up_to_this_build() {
+        let f = fixture();
+        let files = button_files(&f);
+        f.fake.state.lock().unwrap().kept = vec![addon(store_button::BUTTON_ID, "/profiles/b"), addon("dr@lavaduct", "/profiles/a")];
+        let core = core(&f, staging_cli(0));
+        core.sync_button(&files).await;
+        let installs = f.fake.state.lock().unwrap().installs.clone();
+        assert_eq!(installs.len(), 1);
+        assert_eq!((installs[0].profile.as_deref(), installs[0].restart, installs[0].launch), (Some("/profiles/b"), false, false));
+        assert!(files.manifest.as_ref().unwrap().exists());
+
+        // No copy left anywhere: the host goes too.
+        f.fake.state.lock().unwrap().kept.clear();
+        core.sync_button(&files).await;
+        assert!(!files.manifest.as_ref().unwrap().exists());
+    }
+
+    #[tokio::test]
+    async fn a_store_install_past_the_free_limit_tells_the_store_page() {
+        let f = fixture();
+        f.host.limit_reached.store(true, Ordering::SeqCst);
+        let core = core(&f, staging_cli(0));
+        let link = format!("https://chromewebstore.google.com/detail/dark-reader/{STORE_ID}");
+        assert_eq!(core.convert(&link).await, Err(FREE_LIMIT.to_string()));
+        let status = core.store_status.get(STORE_ID).unwrap();
+        assert_eq!((status.state, status.title.as_str()), (store_button::State::Failed, "Free conversions used up"));
+    }
+
+    #[tokio::test]
+    async fn the_store_pages_remove_button_removes_what_lavaduct_made_from_it() {
+        let f = fixture();
+        f.fake.state.lock().unwrap().kept = vec![addon("dr@lavaduct", "/profiles/a")];
+        let core = core(&f, staging_cli(0));
+        core.history
+            .lock()
+            .unwrap()
+            .add(viaduct_record("dr@lavaduct", "/profiles/a", Path::new("/own/Dark Reader.zip")));
+        core.remove_from_store(STORE_ID, false).await;
+        let status = core.store_status.get(STORE_ID).unwrap();
+        assert_eq!((status.action, status.state), (store_button::Action::Remove, store_button::State::Done));
+        assert!(f.fake.state.lock().unwrap().kept.is_empty());
+        assert!(core.records().is_empty());
     }
 
     /// The real thing on this machine: needs Firefox, network, the bundled

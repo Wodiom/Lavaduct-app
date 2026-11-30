@@ -115,6 +115,39 @@ describe("Settings", () => {
     fireEvent.click(within(alert).getByRole("button", { name: "Restart Firefox" }));
     await waitFor(() => expect(remove).toHaveBeenLastCalledWith("addon@darkreader.org", true));
   });
+
+  it("installs the Add to Firefox button, then offers Open Store and Remove", async () => {
+    const { api } = fakeApi();
+    renderWith(api, <Settings initialTab="extensions" />);
+    expect(screen.getByText("Add to Firefox button")).toBeInTheDocument();
+    expect(await screen.findByText("Adds an Add to Firefox button to Chrome Web Store pages in Firefox.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Install" }));
+    expect(api.storeButtonInstall).toHaveBeenCalledOnce();
+    expect(await screen.findByText("ON")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Install" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open Store" }));
+    expect(api.storeOpen).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Remove" })).toBeEnabled();
+  });
+
+  it("asks before restarting Firefox to remove the Add to Firefox button", async () => {
+    const remove = vi
+      .fn()
+      .mockRejectedValueOnce(new Error(FIREFOX_RESTART))
+      .mockResolvedValueOnce({ state: "off", arrivalNote: null });
+    const { api } = fakeApi({
+      storeButtonStatus: vi.fn(async () => ({ state: "on" as const, arrivalNote: null })),
+      storeButtonRemove: remove,
+    });
+    renderWith(api, <Settings initialTab="extensions" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    const alert = await screen.findByRole("dialog", { name: "Remove the Add to Firefox button?" });
+    expect(within(alert).getByText(FIREFOX_RESTART)).toBeInTheDocument();
+    fireEvent.click(within(alert).getByRole("button", { name: "Restart Firefox" }));
+    await waitFor(() => expect(remove).toHaveBeenLastCalledWith(true));
+    expect(await screen.findByRole("button", { name: "Install" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });
 
 describe("App updates", () => {
