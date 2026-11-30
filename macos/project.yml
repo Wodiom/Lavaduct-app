@@ -1,62 +1,57 @@
-name: Viaduct
+name: Lavaduct
 options:
-  bundleIdPrefix: com.magicelk235
+  bundleIdPrefix: com.wodiom
   deploymentTarget:
     macOS: "13.0"
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "1.5.0"
+    MARKETING_VERSION: "0.1.0"
     # Sparkle compares CFBundleVersion, so it has to move every release.
     # Keeping it equal to the marketing version means one number to bump.
     CURRENT_PROJECT_VERSION: "$(MARKETING_VERSION)"
     SWIFT_VERSION: "5.0"
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
-    # Universal, spelled out rather than left to ARCHS_STANDARD: Intel Macs are a
-    # supported target and a silent Xcode default change must not drop them. The
-    # appex has to match the app, so this lives at project level.
+    # Universal, spelled out: Intel Macs are a supported target.
     ARCHS: arm64 x86_64
 packages:
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     from: "2.9.5"
 targets:
-  Viaduct:
+  Lavaduct:
     type: application
     platform: macOS
     scheme:
       testTargets:
-        - ViaductTests
+        - LavaductTests
     sources:
       - path: Sources
       - path: AppIcon.icon
-      # Only the AccentColor lives here: the app's teal for system-drawn
-      # controls (sidebar selection, checkboxes, progress bars), which ignore
-      # SwiftUI's .tint and would otherwise come out macOS blue.
       - path: Assets.xcassets
-      - path: icon.png
-        buildPhase: resources
-      - path: Resources/bin
+      # The bundled node and npm, fetched by the "Fetch Node" phase.
+      - path: Resources/node
         type: folder
         buildPhase: resources
-      # Firefox's helpers, built by the "Build Persist" phase. Optional because a
-      # fresh checkout doesn't have the folder until the first build makes it.
+        optional: true
+      # persist.mjs and the Add to Firefox add-on, built by the phases below.
       - path: Resources/firefox
         type: folder
         buildPhase: resources
         optional: true
-      # The Firefox agent's launchd plist, where SMAppService.agent(plistName:)
-      # looks for it.
-      - path: Resources/LaunchAgents/com.magicelk235.viaduct.firefox-agent.plist
+      - path: Resources/store-button
+        type: folder
+        buildPhase: resources
+        optional: true
+      # The agent's launchd plist, where SMAppService.agent(plistName:) looks for it.
+      - path: Resources/LaunchAgents/com.wodiom.lavaduct.agent.plist
         buildPhase:
           copyFiles:
             destination: wrapper
             subpath: Contents/Library/LaunchAgents
     dependencies:
-      - target: ViaductExtension
-        embed: true
-      - target: ViaductHelper
+      - target: LavaductHelper
         embed: true
         copy:
           destination: wrapper
@@ -65,145 +60,84 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleName: Viaduct
-        CFBundleDisplayName: Viaduct
+        CFBundleName: Lavaduct
+        CFBundleDisplayName: Lavaduct
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         # Sparkle: appcast.xml rides along with every GitHub release, so
         # /releases/latest/download always resolves to the current feed.
-        SUFeedURL: "https://github.com/magicelk235/viaduct-app/releases/latest/download/appcast.xml"
-        SUPublicEDKey: "apcUCBF2JH7SFuH8ohkVJGa+zu9Yzu21IAYbvwI1vbM="
-        # Install in the background once the user allows checks. Sparkle still
-        # asks permission once on first launch before it phones home.
+        SUFeedURL: "https://github.com/Wodiom/Lavaduct-app/releases/latest/download/appcast.xml"
+        SUPublicEDKey: ""
         SUAutomaticallyUpdate: true
         LSMinimumSystemVersion: "13.0"
         NSHumanReadableCopyright: "Copyright © 2026 Yehonatan Cohen. PolyForm Shield License 1.0.0."
-        LSApplicationCategoryType: public.app-category.developer-tools
-        # macOS asks before one app reads another's data. Import from Chrome and
-        # bringing settings over read the browser's profile folder, and without
-        # a reason here the prompt reads like something to deny.
-        NSAppDataUsageDescription: "Viaduct reads the extensions installed in your browsers, and their saved settings, so it can bring them over to Safari or Firefox."
+        LSApplicationCategoryType: public.app-category.utilities
         CFBundleURLTypes:
           - CFBundleURLSchemes:
-              - viaduct
-            CFBundleURLName: com.magicelk235.viaduct
+              - lavaduct
+            CFBundleURLName: com.wodiom.lavaduct
         # Polar license keys and checkout. Not secrets: the app only calls
-        # Polar's public customer-portal endpoints. release.sh won't notarize
-        # a release while any of these is empty.
+        # Polar's public customer-portal endpoints.
         PolarOrganizationID: "760e4bf4-f5a2-4a74-8a22-66da54f6f33b"
         PolarBenefitFirefox: "c1919e84-c61a-457d-88a1-1eba94915d95"
         PolarBenefitSafari: "96da9e96-970b-494d-85ab-5780caa77b41"
         PolarBenefitMixed: "82852254-3f6b-4395-a527-e9d930b87234"
         PolarCheckoutFirefox: "https://buy.polar.sh/polar_cl_kYYElpaU4pmRWDwI5KJAtcbd6epjDwG5HcHZE08b7gp"
-        PolarCheckoutSafari: "https://buy.polar.sh/polar_cl_Ns3uKKSVeiB34PlvHjqM864ytr9YRigIvqc1j1Yy2cF"
         PolarCheckoutMixed: "https://buy.polar.sh/polar_cl_DoWnpwb5gqYljHloz8IEjnuG6FA6ItQIgiEYf04EsGx"
         PolarPortalURL: "https://polar.sh/magicelklabs/portal"
     entitlements:
-      path: Viaduct.entitlements
+      path: Lavaduct.entitlements
       properties:
-        # NO app-sandbox. The app shells out to node/xcodebuild/lsregister/open;
-        # the sandbox blocks exec of those binaries entirely, breaking the whole pipeline.
-        # MAS distribution was never viable for a tool that drives the dev toolchain.
+        # No sandbox: the app runs the bundled node, persist and Firefox.
         com.apple.security.app-sandbox: false
         com.apple.security.network.client: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.magicelk235.viaduct
-        ENABLE_HARDENED_RUNTIME: false
+        PRODUCT_BUNDLE_IDENTIFIER: com.wodiom.lavaduct
+        ENABLE_HARDENED_RUNTIME: true
         INFOPLIST_KEY_NSPrincipalClass: NSApplication
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     preBuildScripts:
       - name: Fetch Node
-        # Download a self-contained universal node into Resources/bin/node so the
-        # shipped .app carries its own runtime on either chip — the user never
-        # installs Node. Idempotent.
         script: "\"$SRCROOT/Resources/bin/fetch-node.sh\""
         basedOnDependencyAnalysis: false
       - name: Build Persist
-        # Bundle persist (PERSIST_DIR, default ../c2f-persist) and the lavaduct modules it imports into
-        # Resources/firefox/persist.mjs for the bundled node. Needs npm on the
-        # build machine. Skips when the bundle is newer than its sources.
         script: "\"$SRCROOT/Resources/bin/build-persist.sh\""
         basedOnDependencyAnalysis: false
       - name: Build Store Button
-        # The Add to Firefox add-on: Firefox/store-button plus the Safari extension's page script.
         script: "\"$SRCROOT/Resources/bin/build-store-button.sh\""
         basedOnDependencyAnalysis: false
 
-  ViaductExtension:
-    type: app-extension
-    platform: macOS
-    sources:
-      - path: Extension
-    info:
-      path: Extension/Info.plist
-      properties:
-        CFBundleName: ViaductExtension
-        CFBundleDisplayName: Viaduct Extension
-        CFBundleShortVersionString: "$(MARKETING_VERSION)"
-        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
-        LSMinimumSystemVersion: "13.0"
-        NSHumanReadableCopyright: "Copyright © 2026 Yehonatan Cohen. PolyForm Shield License 1.0.0."
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.Safari.web-extension
-          NSExtensionPrincipalClass: SafariWebExtensionHandler
-    entitlements:
-      path: Extension/ViaductExtension.entitlements
-      properties:
-        com.apple.security.app-sandbox: true
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.magicelk235.viaduct.Extension
-        ENABLE_HARDENED_RUNTIME: false
-        OTHER_LDFLAGS: ["-Xlinker", "-u", "-Xlinker", "_OBJC_CLASS_$_SafariWebExtensionHandler"]
-    postBuildScripts:
-      # Safari caches a web extension by the version in its manifest, so a
-      # manifest stuck at one number lets an updated app keep serving the old
-      # content script until the user toggles the extension off and on. Stamp
-      # the built copy from MARKETING_VERSION; the checked-in manifest.json
-      # keeps its placeholder, since JSON has nowhere to put $(MARKETING_VERSION).
-      - name: Stamp manifest version
-        script: |
-          manifest="$BUILT_PRODUCTS_DIR/$CONTENTS_FOLDER_PATH/Resources/manifest.json"
-          /usr/bin/sed -i '' -E "s/(\"version\"[[:space:]]*:[[:space:]]*\")[^\"]*\"/\1$MARKETING_VERSION\"/" "$manifest"
-          grep -q "\"version\": \"$MARKETING_VERSION\"" "$manifest" \
-            || { echo "error: manifest version not stamped in $manifest"; exit 1; }
-        basedOnDependencyAnalysis: false
-
-  # The program the Firefox agent's plist runs. `ViaductHelper agent` turns
-  # into the bundled node running persist.mjs. When Firefox starts it, it's
-  # the Add to Firefox button's native messaging host, which shares the app's
-  # store-request code below.
-  ViaductHelper:
+  # `LavaductHelper agent` runs persist's agent on the bundled node; launchd
+  # starts it from the plist above. Started by Firefox, it's the Add to
+  # Firefox button's native messaging host.
+  LavaductHelper:
     type: tool
     platform: macOS
     sources:
       - path: Helper
-      - path: Sources/Features/Shared/Browser.swift
-      - path: Sources/Features/Shared/ExtensionIdentity.swift
-      - path: Sources/Features/Shared/StoreRequest.swift
-      - path: Sources/Features/FirefoxStoreButton/NativeHostProtocol.swift
+      - path: Sources/Core/Models.swift
+      - path: Sources/StoreButton/StoreStatus.swift
     settings:
       base:
-        PRODUCT_NAME: ViaductHelper
-        PRODUCT_BUNDLE_IDENTIFIER: com.magicelk235.viaduct.helper
+        PRODUCT_NAME: LavaductHelper
+        PRODUCT_BUNDLE_IDENTIFIER: com.wodiom.lavaduct.helper
         GENERATE_INFOPLIST_FILE: YES
         CREATE_INFOPLIST_SECTION_IN_BINARY: YES
         SKIP_INSTALL: YES
-        ENABLE_HARDENED_RUNTIME: false
+        ENABLE_HARDENED_RUNTIME: true
 
-  ViaductTests:
+  LavaductTests:
     type: bundle.unit-test
     platform: macOS
     sources:
-      - path: Tests/ViaductTests
-      - path: Helper/HelperAgent.swift
+      - path: Tests/LavaductTests
     dependencies:
-      - target: Viaduct
+      - target: Lavaduct
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.magicelk235.viaduct.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.wodiom.lavaduct.tests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Viaduct.app/Contents/MacOS/Viaduct"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Lavaduct.app/Contents/MacOS/Lavaduct"
         BUNDLE_LOADER: "$(TEST_HOST)"
