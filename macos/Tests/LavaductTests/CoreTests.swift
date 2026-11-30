@@ -319,6 +319,19 @@ final class CoreHistoryTests: XCTestCase {
         XCTAssertTrue(decodeViaductHistory(Data("not json".utf8)).isEmpty)
     }
 
+    /// Viaduct 1.6 moves 1.5's Firefox records to `firefoxHistory`; a record
+    /// in both places comes over once.
+    func testReadsTheFirefoxRecordsViaduct16KeptAside() {
+        let firefox = #"[{"id":"0E0E0E0E-0000-4000-8000-000000000001","name":"Dark Reader","sourcePath":"/s/dr.crx","date":783820800,"browser":"firefox","addonId":"dr@lavaduct","profilePath":"/profiles/a"}]"#
+        let both = #"[{"id":"0E0E0E0E-0000-4000-8000-000000000001","name":"Dark Reader","sourcePath":"/s/dr.crx","date":783820800,"browser":"firefox","addonId":"dr@lavaduct","profilePath":"/profiles/a"},{"id":"0E0E0E0E-0000-4000-8000-000000000002","name":"Raindrop.io","sourcePath":"/s/r.crx","date":783820800}]"#
+        let defaults = TestDefaults.make()
+        defaults.set(Data(firefox.utf8), forKey: "firefoxHistory")
+        defaults.set(Data(both.utf8), forKey: "conversionHistory")
+        let records = viaductHistory(defaults: defaults)
+        XCTAssertEqual(records.map(\.name), ["Dark Reader", "Raindrop.io"])
+        XCTAssertEqual(records.first?.browser, .firefox)
+    }
+
     func testSettingsRoundTripAndANewFirefoxForgetsTheProfile() throws {
         let url = TempDir.make().appendingPathComponent("settings.json")
         XCTAssertEqual(Settings.load(from: url), Settings())

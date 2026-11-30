@@ -603,7 +603,7 @@ final class Core: @unchecked Sendable {
     /// history.
     func takeOver(button: ButtonFiles) async {
         guard !Agent.viaductRunning() else { return }
-        let history: (() -> [ConversionRecord])? = Agent.overridden() ? nil : viaductHistory
+        let history: (() -> [ConversionRecord])? = Agent.overridden() ? nil : { viaductHistory() }
         guard let took = try? await takeOverFromViaduct(viaduct: history) else { return }
         if took.kept > 0, !Agent.installed(),
            let client = persist.client as? NodePersist, client.node != nil, client.script != nil {

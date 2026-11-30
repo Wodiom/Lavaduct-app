@@ -172,11 +172,17 @@ final class History {
 
 // MARK: - Viaduct handoff
 
-/// Viaduct for Mac's conversion history (its `conversionHistory` default),
-/// or nothing when there's none to read.
-func viaductHistory() -> [ConversionRecord] {
-    guard let data = UserDefaults(suiteName: "com.magicelk235.viaduct")?.data(forKey: "conversionHistory") else { return [] }
-    return decodeViaductHistory(data)
+/// Viaduct for Mac's conversion history, or nothing when there's none to
+/// read. 1.5 kept everything under `conversionHistory`; 1.6 moves the Firefox
+/// records out of it to `firefoxHistory` before dropping them from its own
+/// list, so both are read.
+func viaductHistory(defaults: UserDefaults? = UserDefaults(suiteName: "com.magicelk235.viaduct")) -> [ConversionRecord] {
+    guard let defaults else { return [] }
+    var seen = Set<UUID>()
+    return ["firefoxHistory", "conversionHistory"]
+        .compactMap { defaults.data(forKey: $0) }
+        .flatMap(decodeViaductHistory)
+        .filter { seen.insert($0.id).inserted }
 }
 
 /// Viaduct's history from its JSON. Unreadable records are skipped with the
