@@ -95,14 +95,6 @@ jobs:
         with:
           node-version: 24
 
-      - name: Check out persist
-        uses: actions/checkout@v4
-        with:
-          repository: magicelk235/lavaduct-persist
-          ref: wodiom
-          ssh-key: ${{ secrets.PERSIST_DEPLOY_KEY }}
-          path: .persist
-
       - run: brew install xcodegen
 
       - name: Generate the project
@@ -111,8 +103,6 @@ jobs:
 
       - name: Unit tests
         working-directory: macos
-        env:
-          PERSIST_REPO: ${{ github.workspace }}/.persist
         run: >
           xcodebuild test -project Lavaduct.xcodeproj -scheme Lavaduct
           -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO

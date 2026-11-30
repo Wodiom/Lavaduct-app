@@ -34,7 +34,8 @@ enum HelperAgent {
             let reason = String(cString: strerror(errno))
             fail("can't set LAVADUCT_PERSIST_AGENT: \(reason)")
         }
-        let argv = [runtime.node.path, runtime.persist.path, "supervise"].map { strdup($0) } + [nil]
+        let args: [String] = [runtime.node.path, runtime.persist.path, "supervise"]
+        let argv: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) } + [nil]
         execv(runtime.node.path, argv)
         // execv only returns when it failed. errno is read before the message
         // is built, since that allocation can overwrite it.
