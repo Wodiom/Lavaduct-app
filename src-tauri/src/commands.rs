@@ -123,6 +123,28 @@ pub struct FirefoxSetup {
     profiles: Vec<FirefoxProfile>,
     selected_profile: Option<String>,
     auto_update: bool,
+    /// macOS won't let Lavaduct read Firefox's profiles until it has Full
+    /// Disk Access.
+    needs_disk_access: bool,
+}
+
+/// The last probe found Firefox's data blocked, so the agent started
+/// without access and has to restart once it's granted.
+#[cfg(target_os = "macos")]
+static DATA_WAS_BLOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn needs_disk_access() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use std::sync::atomic::Ordering;
+        let blocked = dirs::home_dir().is_some_and(|home| crate::persist::data_blocked(&home.join("Library/Application Support/Firefox")));
+        if DATA_WAS_BLOCKED.swap(blocked, Ordering::Relaxed) && !blocked && agent::installed() {
+            let _ = agent::restart();
+        }
+        blocked
+    }
+    #[cfg(not(target_os = "macos"))]
+    false
 }
 
 #[tauri::command]
@@ -151,6 +173,7 @@ pub async fn firefox_setup(core: State<'_, Core>) -> Result<FirefoxSetup, String
             .collect(),
         selected_profile,
         auto_update: settings.auto_update,
+        needs_disk_access: needs_disk_access(),
     })
 }
 

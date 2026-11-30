@@ -377,6 +377,16 @@ impl<C: Client> Persist<C> {
     }
 }
 
+/// Firefox's data folder is there but this process may not read it or the
+/// profile list in it. On macOS that's another app's data, which needs Full
+/// Disk Access, and the agent inherits the same answer. A folder that isn't
+/// there is a Firefox that has never run, not a block.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn data_blocked(folder: &std::path::Path) -> bool {
+    let read = std::fs::read_dir(folder).and_then(|_| std::fs::read(folder.join("profiles.ini")));
+    matches!(read, Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
+}
+
 /// The stored profile while Firefox still lists it, else Firefox's default
 /// profile, else the first one.
 pub fn resolve_profile<'a>(stored: Option<&str>, profiles: &'a [FirefoxProfile]) -> Option<&'a FirefoxProfile> {
@@ -770,6 +780,22 @@ pub mod tests {
     use std::sync::Arc;
     use std::sync::Mutex as StdMutex;
     use tokio::sync::Notify;
+
+    #[cfg(unix)]
+    #[test]
+    fn only_a_refused_firefox_folder_is_blocked() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let firefox = dir.path().join("Firefox");
+        assert!(!data_blocked(&firefox), "a Firefox that never ran");
+        std::fs::create_dir(&firefox).unwrap();
+        std::fs::write(firefox.join("profiles.ini"), "[Profile0]\n").unwrap();
+        assert!(!data_blocked(&firefox));
+        std::fs::set_permissions(&firefox, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let blocked = data_blocked(&firefox);
+        std::fs::set_permissions(&firefox, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(blocked);
+    }
 
     const LINE_OK: &str = r#"{"ok":true,"id":"darkreader@viaduct","name":"Dark Reader","version":"4.9.99","profilePath":"/profiles/a","pending":true}"#;
 

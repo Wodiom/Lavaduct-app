@@ -24,6 +24,11 @@ export function failedHeadline(lastStage: ConvertStage | null): string {
 
 export const firefoxDownloadUrl = "https://www.mozilla.org/firefox/new/";
 
+export const fullDiskAccessUrl = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
+
+export const diskAccessNote =
+  "Lavaduct needs Full Disk Access to add extensions to Firefox. In Privacy & Security › Full Disk Access, add Lavaduct and turn it on, then come back.";
+
 /** FirefoxSection.label: the profile's name, then the marks that set it apart. */
 export function profileLabel(profile: FirefoxProfile): string {
   const marks = [profile.isDefault ? "Firefox's default" : null, profile.open ? "open now" : null].filter(Boolean);

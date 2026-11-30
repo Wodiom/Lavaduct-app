@@ -30,6 +30,7 @@ import {
  *   empty      nothing converted yet, no license
  *   nofirefox  as free, with no Firefox found
  *   noengine   the converter engine still has to download
+ *   nodiskaccess  as free, before macOS grants Full Disk Access
  *
  * `&update` makes a newer Lavaduct available to the App updates row.
  *
@@ -37,13 +38,13 @@ import {
  * containing "hold" stops partway so the converting card stays up.
  */
 
-type Scenario = "licensed" | "free" | "spent" | "empty" | "nofirefox" | "noengine";
+type Scenario = "licensed" | "free" | "spent" | "empty" | "nofirefox" | "noengine" | "nodiskaccess";
 
 const DAY = 24 * 3600 * 1000;
 
 function scenarioFromUrl(): Scenario {
   const value = new URLSearchParams(window.location.search).get("mock");
-  const known: Scenario[] = ["licensed", "free", "spent", "empty", "nofirefox", "noengine"];
+  const known: Scenario[] = ["licensed", "free", "spent", "empty", "nofirefox", "noengine", "nodiskaccess"];
   return known.find((s) => s === value) ?? "licensed";
 }
 
@@ -120,6 +121,7 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
           ],
           selectedProfile: "/home/sam/.mozilla/firefox/k2v9q1xa.default-release",
           autoUpdate: scenario === "licensed",
+          needsDiskAccess: scenario === "nodiskaccess",
         };
   let engine: EngineStatus =
     scenario === "noengine"
