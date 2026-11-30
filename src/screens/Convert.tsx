@@ -74,6 +74,7 @@ export default function Convert() {
     // The click came from Firefox, so Lavaduct is likely behind it.
     if (source === storeRun.current) void api.focusWindow();
   });
+  const sourceIcon = useSourceIcon(state.source);
   const setup = useLoaded<FirefoxSetup>(() => api.firefoxSetup());
   const [dragging, setDragging] = useState(false);
   const [warning, setWarning] = useState<{ name: string; daysLeft: number } | null>(null);
@@ -225,7 +226,13 @@ export default function Convert() {
             }
           }}
         >
-          <CardContent state={state} dragging={dragging && canDrop} onCancel={() => void cancel()} onComplete={complete} />
+          <CardContent
+            state={state}
+            sourceIcon={sourceIcon}
+            dragging={dragging && canDrop}
+            onCancel={() => void cancel()}
+            onComplete={complete}
+          />
         </div>
 
         <div className="convert__cta">
@@ -281,13 +288,34 @@ export default function Convert() {
   );
 }
 
+/** A picked file or folder's icon, read once per source. Store links have none until they're downloaded. */
+function useSourceIcon(source: Source | null): string | null {
+  const api = useApi();
+  const [icon, setIcon] = useState<{ path: string; url: string | null } | null>(null);
+  const path = source && !source.fromStore ? source.value : null;
+  useEffect(() => {
+    if (!path) return;
+    let live = true;
+    api.sourceIcon(path).then(
+      (url) => live && setIcon({ path, url }),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, path]);
+  return path && icon?.path === path ? icon.url : null;
+}
+
 function CardContent({
   state,
+  sourceIcon,
   dragging,
   onCancel,
   onComplete,
 }: {
   state: ConversionState;
+  sourceIcon: string | null;
   dragging: boolean;
   onCancel: () => void;
   onComplete: () => void;
@@ -316,7 +344,7 @@ function CardContent({
       }
       return (
         <div className="convert__stack convert__stack--pop">
-          <ExtensionTile />
+          <ExtensionTile icon={sourceIcon} />
           <h2 className="convert__name type-heading-md">{state.source.name}</h2>
           {state.source.fromStore && <p className="type-caption">Chrome Web Store</p>}
         </div>
@@ -353,7 +381,7 @@ function CardContent({
     case "done":
       return (
         <div className="convert__stack convert__stack--pop">
-          <ExtensionTile />
+          <ExtensionTile icon={state.result?.icon ?? sourceIcon} />
           <h2 className="convert__name type-heading-md">{state.result?.name ?? state.source?.name}</h2>
           <Badge tone="green" icon>
             Installed in Firefox

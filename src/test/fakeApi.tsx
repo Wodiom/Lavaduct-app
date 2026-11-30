@@ -66,6 +66,7 @@ export function fakeApi(overrides: Partial<Api> = {}) {
     convert: vi.fn(() => new Promise<never>(() => {})),
     convertCancel: vi.fn(async () => {}),
     convertLog: vi.fn(async () => [] as string[]),
+    sourceIcon: vi.fn(async () => null),
     installedList: vi.fn(async () => [] as InstalledAddon[]),
     addonRemove: vi.fn(async () => {}),
     addonUpdate: vi.fn(async (id: string) => addon({ id })),

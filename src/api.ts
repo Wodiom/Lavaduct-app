@@ -34,6 +34,8 @@ export interface ConvertResult {
   pending?: boolean;
   /** The line the done card shows when it's pending. */
   arrivalNote?: string | null;
+  /** The extension's icon as a data: URL. */
+  icon?: string | null;
 }
 
 export interface InstalledAddon {
@@ -45,6 +47,8 @@ export interface InstalledAddon {
   lastLoad: string | null;
   /** RFC 3339; set on the free plan, when Lavaduct removes it. */
   removesAt: string | null;
+  /** The extension's icon as a data: URL; none for add-ons converted before icons were kept. */
+  icon?: string | null;
 }
 
 export interface FirefoxInstall {
@@ -178,6 +182,8 @@ export interface Api {
   convertCancel(): Promise<void>;
   /** The last run's log lines, for Copy log. */
   convertLog(): Promise<string[]>;
+  /** A picked file or folder's icon as a data: URL; null when it has none. */
+  sourceIcon(path: string): Promise<string | null>;
   installedList(): Promise<InstalledAddon[]>;
   /** `restartFirefox`: the user agreed to the restart removal needs. */
   addonRemove(id: string, restartFirefox?: boolean): Promise<void>;
@@ -250,6 +256,7 @@ export function createTauriApi(): Api {
     convert: (source) => call("convert", { source }),
     convertCancel: () => call("convert_cancel"),
     convertLog: () => call("convert_log"),
+    sourceIcon: (path) => call("source_icon", { path }),
     installedList: () => call("installed_list"),
     addonRemove: (id, restartFirefox = false) => call("addon_remove", { id, restartFirefox }),
     addonUpdate: (id) => call("addon_update", { id }),

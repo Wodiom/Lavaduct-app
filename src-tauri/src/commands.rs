@@ -8,7 +8,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_notification::NotificationExt;
 
-use crate::convert::{AppCore, ConvertResult, Host, InstalledAddon, Progress};
+use crate::convert::{self, AppCore, ConvertResult, Host, InstalledAddon, Progress};
 use crate::persist::agent;
 use crate::store_button::{self, ButtonFiles, ButtonStatus, Inbox, InstallRequest, StoreRequest};
 use crate::updater::{self, semver_less};
@@ -69,6 +69,17 @@ pub fn convert_cancel(core: State<'_, Core>) {
 #[tauri::command]
 pub fn convert_log(core: State<'_, Core>) -> Vec<String> {
     core.log_lines()
+}
+
+/// A picked file or folder's icon as a data: URL, for the card before converting.
+#[tauri::command]
+pub async fn source_icon(path: String) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        convert::inspect(std::path::Path::new(&path))?.icon.as_deref().and_then(convert::icon_url)
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 #[tauri::command]

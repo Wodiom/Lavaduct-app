@@ -817,6 +817,7 @@ mod tests {
             version: "4.9.99".into(),
             pending: true,
             arrival_note: Some("Arrives the next time you open Firefox.".into()),
+            icon: None,
         };
         let done = install_outcome(&Ok(pending), 1);
         assert_eq!((done.state, done.subtitle.as_str(), done.pending), (State::Done, "Arrives the next time you open Firefox.", true));

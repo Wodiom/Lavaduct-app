@@ -209,6 +209,8 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
       cancelRun?.();
     },
     convertLog: async () => [...log],
+    // Without the shell there's no file to read; the card shows the puzzle piece.
+    sourceIcon: async () => null,
     installedList: async () => installed.map((a) => ({ ...a })),
     async addonRemove(id, restartFirefox = false) {
       await wait(400);

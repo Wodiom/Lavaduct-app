@@ -90,6 +90,7 @@ pub fn run() {
             commands::convert,
             commands::convert_cancel,
             commands::convert_log,
+            commands::source_icon,
             commands::installed_list,
             commands::addon_remove,
             commands::addon_update,

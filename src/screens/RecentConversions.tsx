@@ -132,7 +132,7 @@ export function RecentConversions({ installed, setup }: { installed: InstalledAd
           <Row
             key={addon.id}
             variant="list"
-            leading={<MonogramTile name={addon.name} />}
+            leading={<MonogramTile name={addon.name} icon={addon.icon} />}
             title={addon.name}
             subtitle={
               <>
@@ -189,7 +189,7 @@ function AddonSheet({
         {addon && (
           <div className="vd-addon__body">
             <div className="vd-addon__head">
-              <ExtensionTile glow />
+              <ExtensionTile glow icon={addon.icon} />
               <h2 className="vd-addon__name type-heading-md">{addon.name}</h2>
               <p className="vd-addon__when type-caption">
                 <FirefoxGlyph />
@@ -253,7 +253,7 @@ export function InstalledList({ installed, setup }: { installed: InstalledAddon[
         const busy = actions.busy[addon.id];
         return (
           <div key={addon.id} className="vd-installed__row">
-            <MonogramTile name={addon.name} size={28} />
+            <MonogramTile name={addon.name} size={28} icon={addon.icon} />
             <div className="vd-installed__text">
               <span className="vd-installed__name type-body-strong">{addon.name}</span>
               <span className="vd-installed__meta type-caption">

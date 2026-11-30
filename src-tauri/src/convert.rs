@@ -224,6 +224,8 @@ pub struct ManifestInfo {
     pub name: Option<String>,
     pub version: Option<String>,
     pub key: Option<String>,
+    /// The largest icon the manifest declares that reads as an image.
+    pub icon: Option<Vec<u8>>,
 }
 
 /// The zip inside a .crx: CRX3 puts a header of `header_size` bytes after
@@ -241,17 +243,92 @@ fn crx_zip(bytes: &[u8]) -> &[u8] {
     start.and_then(|s| bytes.get(s..)).unwrap_or(bytes)
 }
 
-/// Read one file out of an extension folder, .zip or .crx.
-fn source_file(source: &Path, name: &str) -> Option<Vec<u8>> {
-    if source.is_dir() {
-        return std::fs::read(source.join(name)).ok();
+/// An extension folder, or the zip inside a .zip or .crx, opened once for
+/// reading several of its files.
+enum SourceFiles {
+    Folder(PathBuf),
+    Zip(zip::ZipArchive<Cursor<Vec<u8>>>),
+}
+
+impl SourceFiles {
+    fn open(source: &Path) -> Option<Self> {
+        if source.is_dir() {
+            return Some(SourceFiles::Folder(source.to_path_buf()));
+        }
+        let mut bytes = std::fs::read(source).ok()?;
+        let header = bytes.len() - crx_zip(&bytes).len();
+        bytes.drain(..header);
+        zip::ZipArchive::new(Cursor::new(bytes)).ok().map(SourceFiles::Zip)
     }
-    let bytes = std::fs::read(source).ok()?;
-    let mut archive = zip::ZipArchive::new(Cursor::new(crx_zip(&bytes))).ok()?;
-    let mut entry = archive.by_name(name).ok()?;
-    let mut out = Vec::new();
-    entry.read_to_end(&mut out).ok()?;
-    Some(out)
+
+    /// A file by its path from the extension's root. Paths that climb out
+    /// of it read as missing.
+    fn read(&mut self, name: &str) -> Option<Vec<u8>> {
+        let name = name.trim_start_matches("./").trim_start_matches('/');
+        if name.split(['/', '\\']).any(|part| part == "..") {
+            return None;
+        }
+        match self {
+            SourceFiles::Folder(root) => std::fs::read(root.join(name)).ok(),
+            SourceFiles::Zip(archive) => {
+                let mut entry = archive.by_name(name).ok()?;
+                let mut out = Vec::new();
+                entry.read_to_end(&mut out).ok()?;
+                Some(out)
+            }
+        }
+    }
+}
+
+/// The image type of an icon's bytes; None for anything a web view can't show.
+fn image_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"GIF8") {
+        Some("image/gif")
+    } else if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else if bytes.starts_with(b"BM") {
+        Some("image/bmp")
+    } else if bytes.starts_with(&[0, 0, 1, 0]) {
+        Some("image/x-icon")
+    } else {
+        None
+    }
+}
+
+/// An icon as a data: URL the UI can put in an <img>.
+pub fn icon_url(bytes: &[u8]) -> Option<String> {
+    use base64::Engine as _;
+    let mime = image_mime(bytes)?;
+    Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
+/// Where a manifest's icons are, best first: `icons` largest first, then the
+/// toolbar button's `default_icon` (a path or a map of sizes).
+fn icon_paths(manifest: &serde_json::Value) -> Vec<&str> {
+    fn by_size<'a>(value: Option<&'a serde_json::Value>, out: &mut Vec<&'a str>) {
+        match value {
+            Some(serde_json::Value::String(path)) => out.push(path),
+            Some(serde_json::Value::Object(sizes)) => {
+                let mut sized: Vec<(u32, &str)> = sizes
+                    .iter()
+                    .filter_map(|(size, path)| Some((size.parse().unwrap_or(0), path.as_str()?)))
+                    .collect();
+                sized.sort_by_key(|&(size, _)| std::cmp::Reverse(size));
+                out.extend(sized.into_iter().map(|(_, path)| path));
+            }
+            _ => {}
+        }
+    }
+    let mut paths = Vec::new();
+    by_size(manifest.get("icons"), &mut paths);
+    for button in ["action", "browser_action", "page_action"] {
+        by_size(manifest.get(button).and_then(|b| b.get("default_icon")), &mut paths);
+    }
+    paths
 }
 
 fn parse_json(bytes: &[u8]) -> Option<serde_json::Value> {
@@ -259,15 +336,17 @@ fn parse_json(bytes: &[u8]) -> Option<serde_json::Value> {
     serde_json::from_slice(bytes).ok()
 }
 
-/// The manifest's name, version and key, with a `__MSG_name__` name read
-/// from the default locale's messages.
+/// The manifest's name, version, key and icon, with a `__MSG_name__` name
+/// read from the default locale's messages.
 pub fn inspect(source: &Path) -> Option<ManifestInfo> {
-    let manifest = parse_json(&source_file(source, "manifest.json")?)?;
+    let mut files = SourceFiles::open(source)?;
+    let manifest = parse_json(&files.read("manifest.json")?)?;
     let text = |key: &str| manifest.get(key).and_then(|v| v.as_str()).map(String::from);
     let mut name = text("name");
     if let Some(key) = name.as_deref().and_then(|n| n.strip_prefix("__MSG_")).and_then(|n| n.strip_suffix("__")) {
         let locale = text("default_locale").unwrap_or_else(|| "en".into());
-        name = source_file(source, &format!("_locales/{locale}/messages.json"))
+        name = files
+            .read(&format!("_locales/{locale}/messages.json"))
             .and_then(|b| parse_json(&b))
             .and_then(|messages| {
                 let messages = messages.as_object()?;
@@ -275,10 +354,14 @@ pub fn inspect(source: &Path) -> Option<ManifestInfo> {
                 entry.get("message")?.as_str().map(String::from)
             });
     }
+    let icon = icon_paths(&manifest)
+        .into_iter()
+        .find_map(|path| files.read(path).filter(|bytes| image_mime(bytes).is_some()));
     Some(ManifestInfo {
         name: name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()),
         version: text("version"),
         key: text("key"),
+        icon,
     })
 }
 
@@ -636,12 +719,16 @@ impl History {
         }
     }
 
-    pub fn mark_updated(&mut self, id: Uuid, version: &str) {
+    /// `icon`: the rebuilt source's icon; None keeps the one recorded.
+    pub fn mark_updated(&mut self, id: Uuid, version: &str, icon: Option<Vec<u8>>) {
         self.edit(id, |r| {
             r.version = Some(version.into());
             r.ad_hoc = Some(false);
             r.last_update_check = Some(Utc::now());
             r.last_update_failed = Some(false);
+            if icon.is_some() {
+                r.icon_data = icon;
+            }
         });
     }
 
@@ -916,6 +1003,8 @@ pub struct ConvertResult {
     pub version: String,
     pub pending: bool,
     pub arrival_note: Option<String>,
+    /// The extension's icon as a data: URL.
+    pub icon: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -927,6 +1016,8 @@ pub struct InstalledAddon {
     pub profile_path: String,
     pub last_load: Option<String>,
     pub removes_at: Option<String>,
+    /// The extension's icon as a data: URL, from its conversion record.
+    pub icon: Option<String>,
 }
 
 pub struct Core<P: Client = NodePersist, C: Converter = NodeConverter> {
@@ -1319,7 +1410,10 @@ impl<P: Client, C: Converter> Core<P, C> {
         );
         record.chrome_id = store.clone().or_else(|| chrome_id_for_source(&input, manifest.as_ref()));
         record.store_id = store;
-        record.version = manifest.and_then(|m| m.version).or_else(|| Some(result.version.clone()));
+        let (version, icon) = manifest.map(|m| (m.version, m.icon)).unwrap_or_default();
+        record.version = version.or_else(|| Some(result.version.clone()));
+        let icon_link = icon.as_deref().and_then(icon_url);
+        record.icon_data = icon;
         record.free_removes_at = crate::free_plan::removal_date(self.host.firefox_unlimited(), Utc::now());
         record.addon_id = Some(result.id.clone());
         record.profile_path = Some(result.profile_path.clone());
@@ -1331,6 +1425,7 @@ impl<P: Client, C: Converter> Core<P, C> {
 
         Ok(ConvertResult {
             arrival_note: result.pending.then(|| persist::arrival_note(target.waits_for_profile.as_deref())),
+            icon: icon_link,
             id: result.id,
             name: result.name,
             version: result.version,
@@ -1368,6 +1463,7 @@ impl<P: Client, C: Converter> Core<P, C> {
                         .and_then(|l| l.last_load)
                         .map(|d| d.to_rfc3339()),
                     removes_at: record.and_then(|r| r.free_removes_at).map(|d| d.to_rfc3339()),
+                    icon: record.and_then(|r| r.icon_data.as_deref()).and_then(icon_url),
                     id: addon.id,
                     name: addon.name,
                     version: addon.version,
@@ -1494,8 +1590,8 @@ impl<P: Client, C: Converter> Core<P, C> {
                         return Err(error);
                     }
                 };
-                let latest = inspect(&crx).and_then(|m| m.version);
-                let Some(latest) = latest.filter(|v| version_changed(record.version.as_deref(), v)) else {
+                let manifest = inspect(&crx).unwrap_or_default();
+                let Some(latest) = manifest.version.filter(|v| version_changed(record.version.as_deref(), v)) else {
                     self.history.lock().unwrap().stamp_update_check(record.id);
                     return Ok(());
                 };
@@ -1504,16 +1600,17 @@ impl<P: Client, C: Converter> Core<P, C> {
                     .lock()
                     .unwrap()
                     .update_source(record.id, &archived.to_string_lossy());
-                (archived, latest)
+                (archived, latest, manifest.icon)
             }
             None if manual => {
                 let path = PathBuf::from(&record.source_path);
-                let version = inspect(&path).and_then(|m| m.version).or(record.version.clone()).unwrap_or_default();
-                (path, version)
+                let manifest = inspect(&path).unwrap_or_default();
+                let version = manifest.version.or(record.version.clone()).unwrap_or_default();
+                (path, version, manifest.icon)
             }
             None => return Ok(()),
         };
-        let (input, latest) = source;
+        let (input, latest, icon) = source;
         let mut ignore = |_: &str| {};
         // Never started or restarted: a profile that's open takes it at its
         // next start, and persist replaces the copy Firefox runs in place.
@@ -1533,7 +1630,7 @@ impl<P: Client, C: Converter> Core<P, C> {
         let mut history = self.history.lock().unwrap();
         match result {
             Ok(_) => {
-                history.mark_updated(record.id, &latest);
+                history.mark_updated(record.id, &latest, icon);
                 Ok(())
             }
             Err(error) => {
@@ -2310,6 +2407,44 @@ mod tests {
             assert_eq!(info.version.as_deref(), Some("6.1.2"));
         }
         assert_eq!(inspect(&tmp.path().join("missing.zip")), None);
+    }
+
+    #[test]
+    fn the_largest_icon_that_is_an_image_wins() {
+        let tmp = tempfile::tempdir().unwrap();
+        let png = |marker: u8| [b"\x89PNG\r\n\x1a\n".as_slice(), &[marker]].concat();
+        let write = |dir: &Path, manifest: &str, files: &[(&str, &[u8])]| {
+            std::fs::create_dir_all(dir.join("icons")).unwrap();
+            std::fs::write(dir.join("manifest.json"), manifest).unwrap();
+            for (name, body) in files {
+                std::fs::write(dir.join(name), body).unwrap();
+            }
+        };
+
+        // 128 isn't an image, so 48 beats 16; a leading slash means the extension's root.
+        let sized = tmp.path().join("sized");
+        write(
+            &sized,
+            r#"{"name":"A","icons":{"16":"icons/16.png","128":"icons/128.png","48":"/icons/48.png"}}"#,
+            &[("icons/16.png", &png(16)), ("icons/128.png", b"not an image"), ("icons/48.png", &png(48))],
+        );
+        assert_eq!(inspect(&sized).unwrap().icon, Some(png(48)));
+
+        // A path out of the folder never reads, so the toolbar button's icon wins.
+        let button = tmp.path().join("button");
+        std::fs::write(tmp.path().join("outside.png"), png(1)).unwrap();
+        write(
+            &button,
+            r#"{"name":"B","icons":{"128":"../outside.png"},"action":{"default_icon":"./icons/b.png"}}"#,
+            &[("icons/b.png", &png(2))],
+        );
+        let icon = inspect(&button).unwrap().icon.unwrap();
+        assert_eq!(icon, png(2));
+        assert!(icon_url(&icon).unwrap().starts_with("data:image/png;base64,"));
+
+        let bare = tmp.path().join("bare");
+        write(&bare, r#"{"name":"C"}"#, &[]);
+        assert_eq!(inspect(&bare).unwrap().icon, None);
     }
 
     #[test]
