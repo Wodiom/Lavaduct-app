@@ -26,7 +26,7 @@ pub fn run() {
     // message and leave, before anything of the app starts.
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
     if native_host::launched_by_firefox(&args) {
-        std::process::exit(native_host::run(&context.config().identifier));
+        std::process::exit(native_host::run());
     }
     if let Some(request) = headless::request(args) {
         std::process::exit(headless::run(request, context));
@@ -53,7 +53,7 @@ pub fn run() {
                 .unwrap_or(window::Material::Solid);
             app.manage(window::WindowMaterial(material));
 
-            let paths = Paths::platform(&app.config().identifier).ok_or("Lavaduct can't find your home folder.")?;
+            let paths = Paths::platform().ok_or("Lavaduct can't find your home folder.")?;
             let resources = app.path().resource_dir().ok();
             let runtime = Runtime::locate(resources.as_deref());
             let button = ButtonFiles::locate(resources.as_deref(), &paths.config, &app.package_info().version.to_string());
@@ -68,11 +68,7 @@ pub fn run() {
             free_plan::start(app.handle(), Arc::new(FreeHistory(core.clone())));
             tauri::async_runtime::spawn({
                 let core = core.clone();
-                async move {
-                    #[cfg(target_os = "macos")]
-                    core.take_over(&button).await;
-                    core.sync_button(&button).await;
-                }
+                async move { core.sync_button(&button).await }
             });
             tauri::async_runtime::spawn(core.run_background());
             if !cfg!(debug_assertions) {

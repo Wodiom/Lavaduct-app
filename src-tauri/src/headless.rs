@@ -70,14 +70,11 @@ pub fn run(request: Result<Request, String>, mut context: tauri::Context<tauri::
         Ok(app) => app,
         Err(e) => return fail(&format!("Couldn't start Lavaduct: {e}"), &[]),
     };
-    let Some(paths) = Paths::platform(&app.config().identifier) else {
+    let Some(paths) = Paths::platform() else {
         return fail("Lavaduct can't find your home folder.", &[]);
     };
     let resources = app.path().resource_dir().ok();
     let runtime = Runtime::locate(resources.as_deref());
-    #[cfg(target_os = "macos")]
-    let button =
-        crate::store_button::ButtonFiles::locate(resources.as_deref(), &paths.config, &app.package_info().version.to_string());
     let core = AppCore::new(paths, runtime, Arc::new(AppHost(app.handle().clone())));
     crate::license::start(app.handle());
     if (request.firefox.is_some() || request.profile.is_some())
@@ -91,10 +88,6 @@ pub fn run(request: Result<Request, String>, mut context: tauri::Context<tauri::
         Ok(path) if path.exists() => path.to_string_lossy().into_owned(),
         _ => request.source,
     };
-    // As at a windowed launch: Viaduct's add-ons first, so this install
-    // doesn't set up an agent while Viaduct's still runs them.
-    #[cfg(target_os = "macos")]
-    tauri::async_runtime::block_on(core.take_over(&button));
     let outcome = tauri::async_runtime::block_on(core.convert(&source));
     let log = core.log_lines();
     match outcome {

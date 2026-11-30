@@ -120,9 +120,9 @@ fn launch(request: &StoreRequest) -> Result<(), String> {
 }
 
 /// Answers the one message on stdin and returns the exit code.
-pub fn run(identifier: &str) -> i32 {
+pub fn run() -> i32 {
     let message = read_message(&mut std::io::stdin().lock());
-    let reply = match (&message, Paths::platform(identifier)) {
+    let reply = match (&message, Paths::platform()) {
         (None, _) => rejection("Malformed request"),
         (Some(_), None) => rejection("Lavaduct can't find your home folder."),
         (Some(message), Some(paths)) => handle(message, &paths.config, launch),
@@ -147,7 +147,7 @@ mod tests {
 
     #[test]
     fn knows_when_firefox_started_it() {
-        let manifest = "/Users/sam/Library/Application Support/Mozilla/NativeMessagingHosts/com.wodiom.lavaduct.json";
+        let manifest = "/home/sam/.mozilla/native-messaging-hosts/com.wodiom.lavaduct.json";
         assert!(launched_by_firefox(&args(&["lavaduct-app", manifest, BUTTON_ID])));
         assert!(launched_by_firefox(&args(&[
             "lavaduct-app.exe",

@@ -46,9 +46,8 @@ const CONVERT_TIMEOUT: StdDuration = StdDuration::from_secs(30 * 60);
 /// Where Lavaduct keeps its files.
 #[derive(Clone, Debug)]
 pub struct Paths {
-    /// Settings and history: `%APPDATA%\Lavaduct App`, `$XDG_CONFIG_HOME/lavaduct-app`,
-    /// `~/Library/Application Support/com.wodiom.lavaduct`. Not plain
-    /// `lavaduct`: the engine and persist keep their state there.
+    /// Settings and history: `%APPDATA%\Lavaduct App` or `$XDG_CONFIG_HOME/lavaduct-app`.
+    /// Not plain `lavaduct`: the engine and persist keep their state there.
     pub config: PathBuf,
     /// Conversion output, one folder per extension.
     pub cache: PathBuf,
@@ -58,17 +57,10 @@ pub struct Paths {
 }
 
 impl Paths {
-    /// The platform folders. On a Mac everything goes under the app's
-    /// identifier, out of Viaduct's and persist's way.
-    pub fn platform(identifier: &str) -> Option<Paths> {
+    /// The platform folders.
+    pub fn platform() -> Option<Paths> {
         let (config, cache, data) = (dirs::config_dir()?, dirs::cache_dir()?, dirs::data_local_dir()?);
-        let name = if cfg!(windows) {
-            "Lavaduct App"
-        } else if cfg!(target_os = "macos") {
-            identifier
-        } else {
-            "lavaduct-app"
-        };
+        let name = if cfg!(windows) { "Lavaduct App" } else { "lavaduct-app" };
         Some(Paths {
             config: config.join(name),
             cache: cache.join(name).join("firefox"),
@@ -764,100 +756,6 @@ impl History {
         }
         self.save();
     }
-
-    /// Bring over Viaduct for Mac's records of the add-ons persist still
-    /// keeps, so the Installed list keeps their icons and store updates.
-    /// Each archived source is copied into `sources`: dropping a record
-    /// deletes its source, which must never be Viaduct's file. A record this
-    /// history already has for the add-on stays. Returns how many came over.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub fn import(&mut self, records: Vec<ConversionRecord>, kept: &[persist::PersistAddon], sources: &Path) -> usize {
-        let mut added = 0;
-        for mut record in records.into_iter().filter(|r| r.browser == Browser::Firefox) {
-            let (Some(addon), Some(profile)) = (&record.addon_id, &record.profile_path) else { continue };
-            let still_kept = kept.iter().any(|a| &a.id == addon && &a.profile_path == profile);
-            let known = self
-                .records
-                .iter()
-                .any(|r| r.addon_id == record.addon_id && r.profile_path == record.profile_path);
-            if !still_kept || known {
-                continue;
-            }
-            let source = PathBuf::from(&record.source_path);
-            if source.exists() {
-                let Some(copy) = archive_source(&source, record.resolved_app_name(), sources) else { continue };
-                record.source_path = copy.to_string_lossy().into_owned();
-            }
-            self.records.push(record);
-            added += 1;
-        }
-        if added > 0 {
-            self.records.sort_by(|a, b| b.date.cmp(&a.date));
-            self.records.truncate(200);
-            self.save();
-        }
-        added
-    }
-}
-
-// MARK: - Viaduct handoff
-
-/// Viaduct 1.5's Add to Firefox button: a kept add-on that talks to
-/// Viaduct's native host, which Viaduct 1.6 deletes.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub const VIADUCT_STORE_BUTTON: &str = "store-button@viaduct.magicelklabs.com";
-
-/// What taking over from Viaduct left: how many add-ons persist still keeps,
-/// and the Viaduct buttons it removed, which Lavaduct's own replace.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub struct TakeOver {
-    pub kept: usize,
-    pub viaduct_buttons: Vec<persist::PersistAddon>,
-}
-
-/// Viaduct for Mac's conversion history (its `conversionHistory` default),
-/// or nothing when there's none to read.
-#[cfg(target_os = "macos")]
-pub fn viaduct_history() -> Vec<ConversionRecord> {
-    use std::io::Write;
-    use std::process::{Command, Stdio};
-    let Ok(export) = Command::new("/usr/bin/defaults")
-        .args(["export", "com.magicelk235.viaduct", "-"])
-        .stderr(Stdio::null())
-        .output()
-    else {
-        return Vec::new();
-    };
-    if !export.status.success() {
-        return Vec::new();
-    }
-    // plutil prints the data value as base64.
-    let Ok(mut plutil) = Command::new("/usr/bin/plutil")
-        .args(["-extract", "conversionHistory", "raw", "-o", "-", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-    else {
-        return Vec::new();
-    };
-    if let Some(mut stdin) = plutil.stdin.take() {
-        let _ = stdin.write_all(&export.stdout);
-    }
-    match plutil.wait_with_output() {
-        Ok(out) if out.status.success() => decode_viaduct_history(&String::from_utf8_lossy(&out.stdout)),
-        _ => Vec::new(),
-    }
-}
-
-/// Viaduct's history from its base64 JSON. Unreadable records are skipped
-/// with the rest kept.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn decode_viaduct_history(base64: &str) -> Vec<ConversionRecord> {
-    use base64::Engine;
-    let Ok(json) = base64::engine::general_purpose::STANDARD.decode(base64.trim()) else { return Vec::new() };
-    let Ok(values) = serde_json::from_slice::<Vec<serde_json::Value>>(&json) else { return Vec::new() };
-    values.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect()
 }
 
 // MARK: - Settings
@@ -1070,30 +968,6 @@ impl AppCore {
 
     pub fn updater(&self) -> &Arc<Updater> {
         &self.converter.updater
-    }
-
-    /// On a Mac, take over the add-ons Viaduct 1.5 kept in the shared state
-    /// folder once its agent is gone, and set up Lavaduct's agent to load
-    /// them. Viaduct's Add to Firefox button gives way to Lavaduct's. Runs at
-    /// every launch; each step only does what's still missing. A test's
-    /// state folder (`LAVADUCT_STATE_DIR`) never held Viaduct's add-ons, so
-    /// it skips the history.
-    #[cfg(target_os = "macos")]
-    pub async fn take_over(&self, button: &store_button::ButtonFiles) {
-        use crate::persist::agent;
-        let checked = tauri::async_runtime::spawn_blocking(|| (agent::viaduct_running(), agent::overridden())).await;
-        let Ok((false, overridden)) = checked else { return };
-        let history = (!overridden).then_some(viaduct_history as fn() -> Vec<ConversionRecord>);
-        let Ok(took) = self.take_over_from_viaduct(history).await else { return };
-        let client = self.persist.client();
-        if took.kept > 0
-            && !agent::installed()
-            && let (Some(node), Some(script)) = (&client.node, &client.script)
-            && let Err(error) = agent::install(node, script)
-        {
-            self.push_log(&error);
-        }
-        self.replace_viaduct_buttons(button, &took.viaduct_buttons).await;
     }
 }
 
@@ -1443,8 +1317,8 @@ impl<P: Client, C: Converter> Core<P, C> {
             .await
             .map_err(|e| e.to_string())?
             .into_iter()
-            // The Add to Firefox buttons are Lavaduct's own, not something it converted.
-            .filter(|a| a.id != store_button::BUTTON_ID && a.id != VIADUCT_STORE_BUTTON)
+            // The Add to Firefox button is Lavaduct's own, not something it converted.
+            .filter(|a| a.id != store_button::BUTTON_ID)
             .collect();
         self.prune(&kept, asked);
         let loads = self.persist.status().await.map(|s| s.profiles).unwrap_or_default();
@@ -1688,42 +1562,6 @@ impl<P: Client, C: Converter> Core<P, C> {
             self.auto_update_pass().await;
             tokio::time::sleep(StdDuration::from_secs(24 * 3600)).await;
         }
-    }
-
-    // MARK: Viaduct handoff
-
-    /// Take over what Viaduct for Mac left in the shared state folder: drop
-    /// its Add to Firefox button, which reaches nothing once Viaduct 1.6
-    /// deletes its native host, then bring over its records once (`viaduct`
-    /// reads them; none skips this). A button persist can't remove now stays
-    /// for the next launch.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub async fn take_over_from_viaduct(&self, viaduct: Option<impl FnOnce() -> Vec<ConversionRecord>>) -> Result<TakeOver, PersistError> {
-        let mut kept = self.persist.list().await?;
-        let buttons: Vec<persist::PersistAddon> = kept.iter().filter(|a| a.id == VIADUCT_STORE_BUTTON).cloned().collect();
-        let mut removed = Vec::new();
-        for button in buttons {
-            match self.persist.uninstall(&button.id, Some(&button.profile_path), false).await {
-                Ok(()) => {
-                    kept.retain(|a| !(a.id == button.id && a.profile_path == button.profile_path));
-                    removed.push(button);
-                }
-                Err(error) => self.push_log(&format!("Couldn't remove Viaduct's Add to Firefox button yet: {error}")),
-            }
-        }
-        let marker = self.paths.config.join("viaduct-history-imported");
-        if let Some(read) = viaduct
-            && !marker.exists()
-        {
-            let records = read();
-            self.history.lock().unwrap().import(records, &kept, &self.paths.sources());
-            let _ = std::fs::create_dir_all(&self.paths.config);
-            let _ = std::fs::write(&marker, "");
-        }
-        Ok(TakeOver {
-            kept: kept.len(),
-            viaduct_buttons: removed,
-        })
     }
 
     // MARK: Free plan
@@ -2470,99 +2308,13 @@ mod tests {
         assert!(core.settings().auto_update);
     }
 
-    /// A Firefox record as Viaduct for Mac wrote it.
-    fn viaduct_record(addon: &str, profile: &str, source: &Path) -> ConversionRecord {
+    /// A Firefox record of a store extension.
+    fn firefox_record(addon: &str, profile: &str, source: &Path) -> ConversionRecord {
         let mut r = ConversionRecord::firefox("Dark Reader", &source.to_string_lossy(), "Dark Reader");
         r.addon_id = Some(addon.into());
         r.profile_path = Some(profile.into());
         r.store_id = Some("eimadpbcbfnmbkopoojfekhnkhdbieeh".into());
         r
-    }
-
-    #[test]
-    fn reads_viaduct_history_as_swift_wrote_it() {
-        use base64::Engine;
-        // JSONEncoder's defaults: dates as seconds since 2001, data as base64.
-        let json = r#"[{"id":"9F2C1A7E-1B3D-4C5E-8F90-A1B2C3D4E5F6","name":"Claude","sourcePath":"/v/Claude.src","date":786000000.5,"storeId":"fcoeoabgfenejglbffodgkkbkcdhcgfn"},
-            {"id":"0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9","name":"Dark Reader","sourcePath":"/v/firefox/Dark Reader.zip","appName":"Dark Reader","date":786000001,"iconData":"iVBORw==","browser":"firefox","addonId":"dr@lavaduct","profilePath":"/profiles/a","version":"4.9.99"},
-            {"broken":true}]"#;
-        let records = decode_viaduct_history(&base64::engine::general_purpose::STANDARD.encode(json));
-        assert_eq!(records.len(), 2);
-        assert_eq!(records[0].browser, Browser::Safari);
-        assert_eq!(records[1].browser, Browser::Firefox);
-        assert_eq!(records[1].addon_id.as_deref(), Some("dr@lavaduct"));
-        assert_eq!(records[1].icon_data.as_deref(), Some(&[0x89, b'P', b'N', b'G'][..]));
-        assert!(decode_viaduct_history("not base64").is_empty());
-    }
-
-    #[tokio::test]
-    async fn taking_over_from_viaduct_drops_its_button_and_brings_its_records() {
-        let f = fixture();
-        f.fake.state.lock().unwrap().kept = vec![
-            addon(VIADUCT_STORE_BUTTON, "/profiles/a"),
-            addon("dr@lavaduct", "/profiles/a"),
-            addon("ublock@lavaduct", "/profiles/a"),
-        ];
-        let core = core(&f, staging_cli(0));
-        let viaduct_sources = f.paths.data.join("viaduct-sources");
-        std::fs::create_dir_all(&viaduct_sources).unwrap();
-        let zip = viaduct_sources.join("Dark Reader.zip");
-        std::fs::write(&zip, "zip").unwrap();
-        // uBlock already has a record of Lavaduct's own, which stays.
-        let mut own = viaduct_record("ublock@lavaduct", "/profiles/a", Path::new("/own/uBlock.zip"));
-        own.name = "uBlock Origin".into();
-        core.history.lock().unwrap().add(own.clone());
-        let mut safari = viaduct_record("dr@lavaduct", "/profiles/a", &zip);
-        safari.browser = Browser::Safari;
-        let viaduct = vec![
-            viaduct_record("dr@lavaduct", "/profiles/a", &zip),
-            viaduct_record("ublock@lavaduct", "/profiles/a", &zip),
-            viaduct_record("gone@lavaduct", "/profiles/a", &zip),
-            safari,
-        ];
-
-        let took = core.take_over_from_viaduct(Some(|| viaduct.clone())).await.unwrap();
-        assert_eq!(took.kept, 2);
-        assert_eq!(took.viaduct_buttons, vec![addon(VIADUCT_STORE_BUTTON, "/profiles/a")]);
-        assert_eq!(
-            f.fake.state.lock().unwrap().uninstalls,
-            vec![crate::persist::tests::Uninstall {
-                id: VIADUCT_STORE_BUTTON.into(),
-                profile: Some("/profiles/a".into()),
-                restart: false
-            }]
-        );
-        let records = core.records();
-        assert_eq!(records.len(), 2);
-        assert!(records.iter().any(|r| r.id == own.id));
-        let imported = records.iter().find(|r| r.addon_id.as_deref() == Some("dr@lavaduct")).unwrap();
-        // Its source is a copy of Lavaduct's own, so dropping it never deletes Viaduct's.
-        assert!(imported.source_path.starts_with(&*f.paths.sources().to_string_lossy()));
-        core.remove_record(imported.id, false).await.unwrap();
-        assert!(zip.exists());
-
-        // The records come over once; the button check runs every time.
-        let again = core.take_over_from_viaduct(Some(|| viaduct.clone())).await.unwrap();
-        assert_eq!(again.kept, 1);
-        assert!(again.viaduct_buttons.is_empty());
-        assert_eq!(core.records().len(), 1);
-    }
-
-    #[tokio::test]
-    async fn a_button_persist_cant_remove_waits_for_the_next_launch() {
-        let f = fixture();
-        {
-            let mut s = f.fake.state.lock().unwrap();
-            s.kept = vec![addon(VIADUCT_STORE_BUTTON, "/profiles/a")];
-            s.uninstall_error = Some(PersistError::Failed("Firefox has /profiles/a open and has to restart".into()));
-        }
-        let core = core(&f, staging_cli(0));
-        let none: Option<fn() -> Vec<ConversionRecord>> = None;
-        let took = core.take_over_from_viaduct(none).await.unwrap();
-        assert_eq!(took.kept, 1);
-        assert!(took.viaduct_buttons.is_empty());
-        assert!(!f.paths.config.join("viaduct-history-imported").exists());
-        assert!(core.log_lines().iter().any(|l| l.contains("Add to Firefox button")));
     }
 
     // The Add to Firefox button
@@ -2667,7 +2419,7 @@ mod tests {
         core.history
             .lock()
             .unwrap()
-            .add(viaduct_record("dr@lavaduct", "/profiles/a", Path::new("/own/Dark Reader.zip")));
+            .add(firefox_record("dr@lavaduct", "/profiles/a", Path::new("/own/Dark Reader.zip")));
         core.remove_from_store(STORE_ID, false).await;
         let status = core.store_status.get(STORE_ID).unwrap();
         assert_eq!((status.action, status.state), (store_button::Action::Remove, store_button::State::Done));

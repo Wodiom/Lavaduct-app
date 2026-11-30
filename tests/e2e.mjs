@@ -2,13 +2,9 @@
 // app's headless entry into a throwaway Firefox profile, checks persist keeps
 // it, quits and reopens that Firefox and checks the agent loads it again,
 // then removes it. First it talks to the app as Firefox talks to the Add to
-// Firefox button's native host. On macOS it also keeps a stand-in for Viaduct
-// 1.5's Add to Firefox button, which the app has to swap for its own before
-// its install.
+// Firefox button's native host.
 //
 // Usage: node tests/e2e.mjs --app <lavaduct-app binary> --resources <app resource dir> [--firefox <binary>]
-// On macOS the binary is Lavaduct.app/Contents/MacOS/lavaduct-app and the
-// resources Lavaduct.app/Contents/Resources.
 //
 // Persist's state goes to a temporary folder through LAVADUCT_STATE_DIR, so its
 // agent gets a name of its own and a Lavaduct already on the machine is left
@@ -108,7 +104,6 @@ function openFirefox(binary) {
   spawn(binary, ["--profile", profile, "--new-instance"], { env, detached: true, stdio: "ignore" }).unref();
 }
 
-const viaductButton = "store-button@viaduct.magicelklabs.com";
 const lavaductButton = "store-button@lavaduct.wodiom.com";
 
 /** One message to the app in native host mode, framed as Firefox frames it. */
@@ -126,15 +121,6 @@ function askHost(message) {
     throw new Error(`e2e: the native host answered ${JSON.stringify(message)} with ${out.length} bytes (exit ${run.status}): ${run.stderr}`);
   }
   return JSON.parse(out.subarray(4, 4 + out.readUInt32LE(0)).toString("utf-8"));
-}
-
-/** The host manifest the app wrote for this binary, which the run leaves behind otherwise. */
-function removeHostManifest() {
-  if (process.platform !== "darwin") return;
-  const file = join(process.env.HOME, "Library/Application Support/Mozilla/NativeMessagingHosts/com.wodiom.lavaduct.json");
-  try {
-    if (realpathSync(JSON.parse(readFileSync(file, "utf-8")).path) === realpathSync(values.app)) rmSync(file);
-  } catch {}
 }
 
 let id;
@@ -161,14 +147,6 @@ try {
   const refused = askHost({ type: "install", id: "../not-an-id" });
   if (refused.state !== "unknown" || !refused.error) throw new Error(`e2e: the native host took a bad id: ${JSON.stringify(refused)}`);
   console.log("the native host answers the Add to Firefox button");
-  if (process.platform === "darwin") {
-    const button = join(work, "store-button");
-    mkdirSync(button);
-    const manifest = { manifest_version: 2, name: "Viaduct", version: "1.0.0", browser_specific_settings: { gecko: { id: viaductButton } } };
-    writeFileSync(join(button, "manifest.json"), JSON.stringify(manifest));
-    persist("install", button, "--profile", profile, "--no-launch");
-    console.log(`persist keeps a stand-in for Viaduct's button, ${viaductButton}`);
-  }
   const args = ["--convert", fixture, "--profile", profile];
   if (values.firefox) args.push("--firefox", values.firefox);
   console.log(`$ ${values.app} ${args.join(" ")}`);
@@ -183,11 +161,6 @@ try {
   const listed = persist("list");
   if (!listed.addons.some((a) => a.id === id)) throw new Error(`e2e: persist list doesn't have ${id}: ${JSON.stringify(listed)}`);
   console.log(`persist keeps ${id}`);
-  if (listed.addons.some((a) => a.id === viaductButton)) throw new Error(`e2e: the app left Viaduct's button kept: ${JSON.stringify(listed)}`);
-  if (process.platform === "darwin") {
-    if (!listed.addons.some((a) => a.id === lavaductButton)) throw new Error(`e2e: the app didn't put its own button in: ${JSON.stringify(listed)}`);
-    console.log("the app swapped Viaduct's button for its own");
-  }
 
   const firefox = values.firefox ?? persist("profiles").firefoxes.find((f) => f.channel === "release")?.path;
   if (!firefox) throw new Error("e2e: no Firefox to reopen");
@@ -220,14 +193,6 @@ try {
       console.error(err.message ?? err);
     }
   }
-  try {
-    for (const button of [viaductButton, lavaductButton]) {
-      if (persist("list").addons.some((a) => a.id === button)) persist("uninstall", button, "--profile", profile);
-    }
-  } catch (err) {
-    console.error(err.message ?? err);
-  }
-  removeHostManifest();
   if (failed) console.error(showAgentLog());
   rmSync(work, { recursive: true, force: true, maxRetries: 5 });
 }

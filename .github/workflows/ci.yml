@@ -24,10 +24,6 @@ jobs:
             node-target: win-x64
           - os: ubuntu-latest
             node-target: linux-x64
-          # Tests and a debug build. The signed release builds on the
-          # owner's Mac (scripts/release-mac.mjs).
-          - os: macos-latest
-            node-target: darwin-arm64
     runs-on: ${{ matrix.os }}
 
     steps:

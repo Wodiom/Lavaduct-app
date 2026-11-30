@@ -73,8 +73,6 @@ export interface FirefoxSetup {
   selectedProfile: string | null;
   /** The weekly store-update switch, when the shell reports it. */
   autoUpdate?: boolean;
-  /** macOS: Lavaduct can't read Firefox's profiles until it has Full Disk Access. */
-  needsDiskAccess?: boolean;
 }
 
 export interface SettingsPatch {

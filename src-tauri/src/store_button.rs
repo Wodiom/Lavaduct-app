@@ -72,20 +72,14 @@ pub fn host_program() -> Option<PathBuf> {
     std::env::current_exe().ok().map(|exe| dunce::simplified(&exe).to_path_buf())
 }
 
-/// Firefox's per-user host folder on macOS and Linux. On Windows the
-/// manifest can live anywhere, so it sits with the app's settings.
+/// Firefox's per-user host folder on Linux. On Windows the manifest can live
+/// anywhere, so it sits with the app's settings.
 pub fn host_manifest_path(config: &Path) -> Option<PathBuf> {
     let file = format!("{HOST_NAME}.json");
     if cfg!(windows) {
         return Some(config.join(file));
     }
-    let home = dirs::home_dir()?;
-    let dir = if cfg!(target_os = "macos") {
-        home.join("Library/Application Support/Mozilla/NativeMessagingHosts")
-    } else {
-        home.join(".mozilla/native-messaging-hosts")
-    };
-    Some(dir.join(file))
+    Some(dirs::home_dir()?.join(".mozilla/native-messaging-hosts").join(file))
 }
 
 /// Firefox's native messaging manifest. Only the button may start the host.
@@ -210,30 +204,17 @@ pub fn stage(files: &ButtonFiles, dir: &Path) -> Result<PathBuf, String> {
     Ok(dir.to_path_buf())
 }
 
-/// Opens `url` in this Firefox. Firefox hands it to the copy already
-/// running. On a Mac the app bundle opens it, so a running Firefox doesn't
-/// meet a second process of itself.
+/// Opens `url` in this Firefox. Firefox hands it to the copy already running.
 pub fn open_in_firefox(binary: &str, url: &str) -> Result<(), String> {
     use std::process::{Command, Stdio};
-    let failed = |e: std::io::Error| format!("Couldn't open Firefox: {e}");
-    let bundle = Path::new(binary)
-        .ancestors()
-        .find(|p| p.extension().is_some_and(|ext| ext == "app"))
-        .filter(|_| cfg!(target_os = "macos"));
-    let mut command = match bundle {
-        Some(app) => {
-            let mut open = Command::new("/usr/bin/open");
-            open.arg("-a").arg(app).arg(url);
-            open
-        }
-        None => {
-            let mut firefox = Command::new(binary);
-            firefox.arg(url);
-            firefox
-        }
-    };
-    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    command.spawn().map(|_| ()).map_err(failed)
+    Command::new(binary)
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Couldn't open Firefox: {e}"))
 }
 
 // MARK: - Requests from the store page
@@ -681,16 +662,6 @@ impl<P: Client, C: Converter> Core<P, C> {
         for copy in stale_buttons(&kept, &files.version) {
             if let Err(error) = self.install_button_into(files, &copy.profile_path, &copy.firefox, false).await {
                 self.push_log(&format!("Couldn't update the Add to Firefox button: {error}"));
-            }
-        }
-    }
-
-    /// Puts Lavaduct's button where Viaduct's was, once Viaduct's is gone.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub async fn replace_viaduct_buttons(&self, files: &ButtonFiles, removed: &[PersistAddon]) {
-        for button in removed {
-            if let Err(error) = self.install_button_into(files, &button.profile_path, &button.firefox, false).await {
-                self.push_log(&format!("Couldn't add the Add to Firefox button: {error}"));
             }
         }
     }

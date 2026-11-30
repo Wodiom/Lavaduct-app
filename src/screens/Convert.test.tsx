@@ -244,14 +244,4 @@ describe("Convert", () => {
     expect(api.openUrl).toHaveBeenCalledWith("https://www.mozilla.org/firefox/new/");
     expect(api.convert).not.toHaveBeenCalled();
   });
-
-  it("sends the user to Full Disk Access while macOS keeps Firefox's profiles from Lavaduct", async () => {
-    const { api } = fakeApi({
-      firefoxSetup: vi.fn(async () => ({ installs: [], selected: null, profiles: [], selectedProfile: null, needsDiskAccess: true })),
-    });
-    renderWith(api, <Convert />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open Full Disk Access" }));
-    expect(api.openUrl).toHaveBeenCalledWith("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles");
-    expect(screen.getByText(/needs Full Disk Access/)).toBeTruthy();
-  });
 });

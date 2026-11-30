@@ -123,28 +123,6 @@ pub struct FirefoxSetup {
     profiles: Vec<FirefoxProfile>,
     selected_profile: Option<String>,
     auto_update: bool,
-    /// macOS won't let Lavaduct read Firefox's profiles until it has Full
-    /// Disk Access.
-    needs_disk_access: bool,
-}
-
-/// The last probe found Firefox's data blocked, so the agent started
-/// without access and has to restart once it's granted.
-#[cfg(target_os = "macos")]
-static DATA_WAS_BLOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-fn needs_disk_access() -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        use std::sync::atomic::Ordering;
-        let blocked = dirs::home_dir().is_some_and(|home| crate::persist::data_blocked(&home.join("Library/Application Support/Firefox")));
-        if DATA_WAS_BLOCKED.swap(blocked, Ordering::Relaxed) && !blocked && agent::installed() {
-            let _ = agent::restart();
-        }
-        blocked
-    }
-    #[cfg(not(target_os = "macos"))]
-    false
 }
 
 #[tauri::command]
@@ -173,7 +151,6 @@ pub async fn firefox_setup(core: State<'_, Core>) -> Result<FirefoxSetup, String
             .collect(),
         selected_profile,
         auto_update: settings.auto_update,
-        needs_disk_access: needs_disk_access(),
     })
 }
 
@@ -198,14 +175,10 @@ pub struct AgentStatus {
 #[tauri::command]
 pub async fn agent_status(core: State<'_, Core>) -> Result<AgentStatus, String> {
     let status = core.persist.status().await.ok();
-    let (installed, missing_display, viaduct) = tauri::async_runtime::spawn_blocking(|| {
-        (agent::installed(), agent::missing_display(), agent::viaduct_running())
-    })
-    .await
-    .map_err(|e| e.to_string())?;
-    let last_error = if viaduct {
-        Some(agent::VIADUCT_KEEPS_ADDONS.to_string())
-    } else if missing_display {
+    let (installed, missing_display) = tauri::async_runtime::spawn_blocking(|| (agent::installed(), agent::missing_display()))
+        .await
+        .map_err(|e| e.to_string())?;
+    let last_error = if missing_display {
         Some(agent::NO_DISPLAY.to_string())
     } else {
         status

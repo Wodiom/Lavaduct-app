@@ -10,9 +10,9 @@ permissions:
 jobs:
   # One draft release the builds upload into, so
   # releases/latest/download/latest.json never points at a half-made release.
-  # macOS is built, notarized and added on the owner's Mac, where the
-  # Developer ID certificate lives: `node scripts/release-mac.mjs publish <tag>`
-  # merges it into latest.json and publishes the draft once these jobs are done.
+  # The release stays a draft: on the owner's Mac, where the Developer ID
+  # certificate lives, `macos/release.sh --upload <tag>` adds the Mac app and
+  # publishes it once these jobs are done.
   draft:
     runs-on: ubuntu-latest
     outputs:

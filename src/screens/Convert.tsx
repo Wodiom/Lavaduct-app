@@ -16,9 +16,7 @@ import {
   conversionFailureReport,
   daysLeft,
   failedHeadline,
-  diskAccessNote,
   firefoxDownloadUrl,
-  fullDiskAccessUrl,
   osName,
   parseStoreLink,
   removalWarning,
@@ -195,7 +193,6 @@ export default function Convert() {
 
   const firefoxBinary = setup.data?.selected ?? setup.data?.installs[0]?.binary ?? null;
   const noFirefox = setup.data != null && setup.data.installs.length === 0;
-  const needsDiskAccess = setup.data?.needsDiskAccess === true;
 
   return (
     <main className="convert">
@@ -242,8 +239,6 @@ export default function Convert() {
           <Cta
             state={state}
             noFirefox={noFirefox}
-            needsDiskAccess={needsDiskAccess}
-            onOpenDiskAccess={() => void api.openUrl(fullDiskAccessUrl)}
             onChoose={() => void pick()}
             onConvert={() => void start()}
             onGetFirefox={() => void api.openUrl(firefoxDownloadUrl)}
@@ -253,9 +248,7 @@ export default function Convert() {
           />
         </div>
 
-        {phase === "idle" && needsDiskAccess && <p className="convert__free type-caption">{diskAccessNote}</p>}
-
-        {calm && !needsDiskAccess && license.data?.freeBadge && (
+        {calm && license.data?.freeBadge && (
           <p
             className={cx(
               "convert__free type-caption",
@@ -445,8 +438,6 @@ function CopyLog() {
 function Cta({
   state,
   noFirefox,
-  needsDiskAccess,
-  onOpenDiskAccess,
   onChoose,
   onConvert,
   onGetFirefox,
@@ -456,8 +447,6 @@ function Cta({
 }: {
   state: ConversionState;
   noFirefox: boolean;
-  needsDiskAccess: boolean;
-  onOpenDiskAccess: () => void;
   onChoose: () => void;
   onConvert: () => void;
   onGetFirefox: () => void;
@@ -467,14 +456,6 @@ function Cta({
 }) {
   switch (state.phase) {
     case "idle":
-      // Without it neither a new conversion nor the add-ons already kept reach Firefox.
-      if (needsDiskAccess) {
-        return (
-          <Button variant="primary" className="convert__wide" onClick={onOpenDiskAccess}>
-            Open Full Disk Access
-          </Button>
-        );
-      }
       if (!state.source) {
         return (
           <Button variant="primary" disabled={state.preparing} onClick={onChoose}>

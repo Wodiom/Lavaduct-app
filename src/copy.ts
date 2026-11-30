@@ -24,11 +24,6 @@ export function failedHeadline(lastStage: ConvertStage | null): string {
 
 export const firefoxDownloadUrl = "https://www.mozilla.org/firefox/new/";
 
-export const fullDiskAccessUrl = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
-
-export const diskAccessNote =
-  "Lavaduct needs Full Disk Access to add extensions to Firefox. In Privacy & Security › Full Disk Access, add Lavaduct and turn it on, then come back.";
-
 /** FirefoxSection.label: the profile's name, then the marks that set it apart. */
 export function profileLabel(profile: FirefoxProfile): string {
   const marks = [profile.isDefault ? "Firefox's default" : null, profile.open ? "open now" : null].filter(Boolean);
@@ -180,6 +175,5 @@ export function osName(userAgent: string = navigator.userAgent): string {
   if (/Windows NT 10/.test(userAgent)) return "Windows 10/11";
   if (/Windows/.test(userAgent)) return "Windows";
   if (/Linux/.test(userAgent)) return "Linux";
-  if (/Mac OS X/.test(userAgent)) return "macOS";
   return "Unknown OS";
 }

@@ -1,11 +1,21 @@
 # Lavaduct
 
 Lavaduct converts Chrome extensions for Firefox and keeps them installed across
-restarts. It runs on Windows, Linux and macOS 13 or later (a universal app for
-Apple Silicon and Intel): a Tauri 2 shell (Rust) with a React and TypeScript
-interface that follows the design of Viaduct for macOS. The conversion engine
-is [lavaduct](https://github.com/magicelk235/Lavaduct), installed from npm as
-`@wodiom/lavaduct`.
+restarts. The repository root holds the Windows and Linux app: a Tauri 2 shell (Rust)
+with a React and TypeScript interface that follows the design of the Mac app.
+The conversion engine is [lavaduct](https://github.com/magicelk235/Lavaduct),
+installed from npm as `@wodiom/lavaduct`.
+
+The Mac app is a native SwiftUI app in `macos/` (see `macos/README.md`).
+It needs Xcode and XcodeGen (`brew install xcodegen`):
+
+```sh
+cd macos
+xcodegen generate
+xcodebuild test -project Lavaduct.xcodeproj -scheme Lavaduct -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
+./build.sh              # signed universal build, installed to /Applications
+./release.sh            # notarized DMG and Sparkle appcast
+```
 
 ## Development
 
@@ -14,8 +24,8 @@ system packages (`libwebkit2gtk-4.1-dev`, `librsvg2-dev`, `libxdo-dev`,
 `libssl-dev`, `libayatana-appindicator3-dev`).
 
 The app bundles Node and persist.mjs. Fetch them once before building:
-`node scripts/fetch-node.mjs` (add `darwin-universal` for a universal Mac
-build) and `node scripts/bundle-persist.mjs <c2f-persist checkout>`. Set
+`node scripts/fetch-node.mjs` and
+`node scripts/bundle-persist.mjs <c2f-persist checkout>`. Set
 `LAVADUCT_APP_ENGINE_PACK=<path to .tgz>` to install an engine from a local
 `npm pack` instead of npm.
 
@@ -37,24 +47,9 @@ component in light and dark.
    Push with `git push origin main v<version>`.
 2. The Release workflow builds Windows and Linux into a draft release and
    its `latest.json`.
-3. On a Mac with the Developer ID certificate and the `viaduct-notary`
-   notarytool profile, with the updater key in `TAURI_SIGNING_PRIVATE_KEY`
-   (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) and a persist checkout in
-   `PERSIST_REPO`:
-   `node scripts/release-mac.mjs build`. It signs the bundled Node and the
-   app, makes the DMG, notarizes and staples both, and signs the updater
-   archive.
-4. Once the workflow is done: `node scripts/release-mac.mjs publish v<version>`
-   uploads the Mac files, adds macOS to `latest.json` and publishes the
-   release.
-
-On a Mac that had Viaduct 1.5, Lavaduct shares persist's state folder, so the
-Firefox add-ons Viaduct kept show up in Lavaduct. While Viaduct 1.5's Firefox
-agent still runs, Lavaduct installs nothing and says to update Viaduct: two
-agents would load every add-on twice, and only Viaduct can remove its own.
-Once Viaduct 1.6 has removed it, Lavaduct drops Viaduct's Add to Firefox
-button, brings over Viaduct's records of the kept add-ons and sets up its own
-agent, then puts its own Add to Firefox button where Viaduct's was.
+3. On a Mac, build the Mac app with `cd macos && ./release.sh`, then run
+   `./release.sh --upload v<version>` once the workflow is done. It attaches
+   the DMG, the update zip and `appcast.xml` to the draft and publishes it.
 
 ## The Add to Firefox button
 
@@ -62,9 +57,9 @@ agent, then puts its own Add to Firefox button where Viaduct's was.
 on Chrome Web Store pages. Settings → Extensions installs it through persist
 like any other add-on, stamped with the app's version so persist reloads it
 after an update, and writes the native messaging manifest for
-`com.wodiom.lavaduct` (`~/Library/Application Support/Mozilla/NativeMessagingHosts`
-on macOS, `~/.mozilla/native-messaging-hosts` on Linux, a file in the app's
-settings folder plus `HKCU\Software\Mozilla\NativeMessagingHosts` on Windows).
+`com.wodiom.lavaduct` (`~/.mozilla/native-messaging-hosts` on Linux, a file in
+the app's settings folder plus `HKCU\Software\Mozilla\NativeMessagingHosts` on
+Windows).
 Each launch points that manifest at the running copy and updates old copies of
 the add-on.
 

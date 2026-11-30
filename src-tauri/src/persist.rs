@@ -1,14 +1,9 @@
 //! Client for persist.mjs: install, uninstall, list, status and profiles.
 //!
-//! Unlike Viaduct for Mac, which ran the agent from its own login item, here
-//! persist installs and removes its agent itself (a LaunchAgent on macOS, a
-//! systemd user unit or XDG autostart entry on Linux, a Run key on Windows),
-//! so persist runs without `LAVADUCT_PERSIST_AGENT=external`.
-//!
-//! On a Mac, Lavaduct shares persist's state folder with Viaduct 1.5, so the
-//! add-ons Viaduct kept carry over. Viaduct's agent loads them from the same
-//! list, and two agents would load every add-on twice, so nothing here
-//! installs an agent while Viaduct's runs (see `agent::viaduct_running`).
+//! Unlike the Mac app, which runs the agent from its own login item, here
+//! persist installs and removes its agent itself (a systemd user unit or XDG
+//! autostart entry on Linux, a Run key on Windows), so persist runs without
+//! `LAVADUCT_PERSIST_AGENT=external`.
 
 use std::ffi::OsString;
 use std::fmt;
@@ -278,10 +273,6 @@ impl Client for NodePersist {
         launch: bool,
         log: Option<&(dyn Fn(&str) + Send + Sync)>,
     ) -> Result<PersistResult, PersistError> {
-        // Persist sets up its own agent with every install.
-        if agent::viaduct_running() {
-            return Err(PersistError::Failed(agent::VIADUCT_KEEPS_ADDONS.into()));
-        }
         // Exit 1 carries `"ok":false` with persist's own message, so the
         // status code alone says nothing useful.
         let ran = self.run(install_arguments(staged, profile, firefox, restart, launch), None, log).await?;
@@ -325,11 +316,6 @@ impl<C: Client> Persist<C> {
             client,
             turn: Mutex::new(()),
         }
-    }
-
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub fn client(&self) -> &C {
-        &self.client
     }
 
     pub async fn install(
@@ -377,16 +363,6 @@ impl<C: Client> Persist<C> {
     }
 }
 
-/// Firefox's data folder is there but this process may not read it or the
-/// profile list in it. On macOS that's another app's data, which needs Full
-/// Disk Access, and the agent inherits the same answer. A folder that isn't
-/// there is a Firefox that has never run, not a block.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn data_blocked(folder: &std::path::Path) -> bool {
-    let read = std::fs::read_dir(folder).and_then(|_| std::fs::read(folder.join("profiles.ini")));
-    matches!(read, Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
-}
-
 /// The stored profile while Firefox still lists it, else Firefox's default
 /// profile, else the first one.
 pub fn resolve_profile<'a>(stored: Option<&str>, profiles: &'a [FirefoxProfile]) -> Option<&'a FirefoxProfile> {
@@ -424,10 +400,7 @@ pub const RESTART_NOTICE: &str = "Firefox will restart once. Your tabs come back
 pub mod agent {
     use std::path::PathBuf;
 
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
     const NAME: &str = "lavaduct-agent";
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    const LABEL: &str = "io.github.magicelk235.lavaduct-agent";
 
     /// lavaduct's state directory, which persist keeps the agent's files in.
     pub fn state_dir() -> Option<PathBuf> {
@@ -435,9 +408,7 @@ pub mod agent {
             return Some(PathBuf::from(dir));
         }
         let home = dirs::home_dir()?;
-        Some(if cfg!(target_os = "macos") {
-            home.join("Library/Application Support/lavaduct")
-        } else if cfg!(windows) {
+        Some(if cfg!(windows) {
             std::env::var_os("APPDATA")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| home.join("AppData").join("Roaming"))
@@ -447,7 +418,6 @@ pub mod agent {
         })
     }
 
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     fn xdg_config(home: &std::path::Path) -> PathBuf {
         std::env::var_os("XDG_CONFIG_HOME")
             .filter(|v| !v.is_empty())
@@ -456,7 +426,7 @@ pub mod agent {
     }
 
     /// A state directory set through the environment, a test's.
-    pub fn overridden() -> bool {
+    fn overridden() -> bool {
         ["LAVADUCT_STATE_DIR", "LAVADUCT_CACHE_DIR"]
             .iter()
             .any(|key| std::env::var_os(key).is_some_and(|v| !v.is_empty()))
@@ -471,14 +441,8 @@ pub mod agent {
         }
     }
 
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub fn name() -> String {
         format!("{NAME}{}", suffix())
-    }
-
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    fn label() -> String {
-        format!("{LABEL}{}", suffix())
     }
 
     fn sha256_hex(bytes: &[u8]) -> String {
@@ -486,177 +450,24 @@ pub mod agent {
         sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
     }
 
-    /// The state overrides in effect, which the agent needs to find the
-    /// same state folder: persist's stateEnvOverrides.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    fn env_overrides() -> Vec<(String, String)> {
-        ["LAVADUCT_STATE_DIR", "LAVADUCT_CACHE_DIR"]
-            .iter()
-            .filter_map(|key| {
-                let value = std::env::var(key).ok().filter(|v| !v.is_empty())?;
-                Some((key.to_string(), value))
-            })
-            .collect()
-    }
-
-    fn xml_escape(s: &str) -> String {
-        s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
-    }
-
-    /// The LaunchAgent persist writes (service.ts launchdPlist), so the one
-    /// Lavaduct sets up and the one persist rewrites with each install match.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub fn launchd_plist(label: &str, node: &str, cli: &str, env: &[(String, String)], log: &str) -> String {
-        let string = |s: &str| format!("<string>{}</string>", xml_escape(s));
-        let mut lines = vec![
-            r#"<?xml version="1.0" encoding="UTF-8"?>"#.to_string(),
-            r#"<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">"#.into(),
-            r#"<plist version="1.0">"#.into(),
-            "<dict>".into(),
-            format!("\t<key>Label</key>\n\t{}", string(label)),
-            format!(
-                "\t<key>ProgramArguments</key>\n\t<array>\n\t\t{}\n\t\t{}\n\t\t{}\n\t</array>",
-                string(node),
-                string(cli),
-                string("supervise")
-            ),
-        ];
-        if !env.is_empty() {
-            let entries: Vec<String> = env
-                .iter()
-                .map(|(k, v)| format!("\t\t<key>{}</key>\n\t\t{}", xml_escape(k), string(v)))
-                .collect();
-            lines.push(format!("\t<key>EnvironmentVariables</key>\n\t<dict>\n{}\n\t</dict>", entries.join("\n")));
-        }
-        lines.extend([
-            "\t<key>RunAtLoad</key>\n\t<true/>".into(),
-            "\t<key>KeepAlive</key>\n\t<true/>".into(),
-            "\t<key>ProcessType</key>\n\t<string>Background</string>".into(),
-            format!("\t<key>StandardOutPath</key>\n\t{}", string(log)),
-            format!("\t<key>StandardErrorPath</key>\n\t{}", string(log)),
-            "</dict>".into(),
-            "</plist>".into(),
-            String::new(),
-        ]);
-        lines.join("\n")
-    }
-
-    /// Viaduct 1.5's Firefox agent, a login item of Viaduct's own
-    /// (SMAppService) that runs persist on the default state folder.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    const VIADUCT_LABEL: &str = "com.magicelk235.viaduct.firefox-agent";
-
-    /// Copy for an install while Viaduct's agent still runs.
-    pub const VIADUCT_KEEPS_ADDONS: &str =
-        "Viaduct is still keeping your Firefox add-ons. Update Viaduct and open it once, then try again.";
-
-    /// Whether Viaduct 1.5's agent runs on the state folder Lavaduct uses.
-    ///
-    /// Lavaduct can't take it over: the login item belongs to Viaduct, and
-    /// only Viaduct can unregister it. A `launchctl bootout` from here lasts
-    /// until the next login or the next time Viaduct opens, and then both
-    /// agents would load every add-on. So Lavaduct waits: Viaduct 1.6 removes
-    /// its agent the first time it opens and leaves the kept add-ons in place.
-    /// A Viaduct that was deleted leaves the job unable to start, which this
-    /// reads as gone.
-    pub fn viaduct_running() -> bool {
-        #[cfg(target_os = "macos")]
-        {
-            if overridden() {
-                return false;
-            }
-            // SAFETY: getuid has no preconditions and touches no memory.
-            let uid = unsafe { libc::getuid() };
-            std::process::Command::new("/bin/launchctl")
-                .args(["print", &format!("gui/{uid}/{VIADUCT_LABEL}")])
-                .output()
-                .is_ok_and(|out| out.status.success() && job_running(&String::from_utf8_lossy(&out.stdout)))
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            false
-        }
-    }
-
-    /// Whether `launchctl print` describes a job that runs now.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub fn job_running(print: &str) -> bool {
-        print.lines().any(|line| line.trim() == "state = running")
-    }
-
-    /// Set up the LaunchAgent persist would, for add-ons that are already
-    /// kept: the ones Viaduct kept, once its agent is gone. Persist only sets
-    /// its agent up when it installs an add-on.
-    #[cfg(target_os = "macos")]
-    pub fn install(node: &std::path::Path, script: &std::path::Path) -> Result<(), String> {
-        let failed = |e: String| format!("Couldn't set up Firefox's add-on helper: {e}");
-        let state = state_dir().ok_or_else(|| failed("no home folder".into()))?;
-        let plist = dirs::home_dir()
-            .ok_or_else(|| failed("no home folder".into()))?
-            .join(format!("Library/LaunchAgents/{}.plist", label()));
-        // Persist names its own Node and script by their real paths.
-        let real = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-        let content = launchd_plist(
-            &label(),
-            &real(node).to_string_lossy(),
-            &real(script).to_string_lossy(),
-            &env_overrides(),
-            &state.join("agent.log").to_string_lossy(),
-        );
-        std::fs::create_dir_all(&state)
-            .and_then(|_| std::fs::create_dir_all(plist.with_file_name("")))
-            .and_then(|_| std::fs::write(&plist, content))
-            .map_err(|e| failed(e.to_string()))?;
-        // SAFETY: getuid has no preconditions and touches no memory.
-        let domain = format!("gui/{}", unsafe { libc::getuid() });
-        let target = format!("{domain}/{}", label());
-        let _ = std::process::Command::new("/bin/launchctl").args(["bootout", &target]).output();
-        // bootout returns while a running job is still going away, and
-        // bootstrapping the label before it's gone fails with an I/O error.
-        for _ in 0..100 {
-            let loaded = std::process::Command::new("/bin/launchctl")
-                .args(["print", &target])
-                .output()
-                .is_ok_and(|out| out.status.success());
-            if !loaded {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-        let out = std::process::Command::new("/bin/launchctl")
-            .args(["bootstrap", &domain])
-            .arg(&plist)
-            .output()
-            .map_err(|e| failed(e.to_string()))?;
-        if out.status.success() {
-            Ok(())
-        } else {
-            Err(failed(String::from_utf8_lossy(&out.stderr).trim().to_string()))
-        }
-    }
-
     /// Whether persist has set the agent up to start at login.
     pub fn installed() -> bool {
-        #[cfg(target_os = "macos")]
-        {
-            dirs::home_dir().is_some_and(|home| home.join(format!("Library/LaunchAgents/{}.plist", label())).is_file())
-        }
         #[cfg(windows)]
         {
             state_dir().is_some_and(|dir| dir.join(format!("{}.vbs", name())).is_file())
         }
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(unix)]
         {
             systemd_unit().is_some_and(|p| p.is_file()) || autostart_entry().is_some_and(|p| p.is_file())
         }
     }
 
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(unix)]
     fn systemd_unit() -> Option<PathBuf> {
         Some(xdg_config(&dirs::home_dir()?).join("systemd/user").join(format!("{}.service", name())))
     }
 
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(unix)]
     fn autostart_entry() -> Option<PathBuf> {
         Some(xdg_config(&dirs::home_dir()?).join("autostart").join(format!("{}.desktop", name())))
     }
@@ -665,7 +476,7 @@ pub mod agent {
     /// systemd user manager the desktop never handed DISPLAY or
     /// WAYLAND_DISPLAY to starts it without one.
     pub fn missing_display() -> bool {
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(unix)]
         {
             if !systemd_unit().is_some_and(|p| p.is_file()) {
                 return false;
@@ -678,7 +489,7 @@ pub mod agent {
                     .lines()
                     .any(|l| l.starts_with("DISPLAY=") || l.starts_with("WAYLAND_DISPLAY="))
         }
-        #[cfg(not(all(unix, not(target_os = "macos"))))]
+        #[cfg(windows)]
         {
             false
         }
@@ -696,12 +507,6 @@ pub mod agent {
         if !installed() {
             return Err(NOT_INSTALLED.into());
         }
-        #[cfg(target_os = "macos")]
-        {
-            // SAFETY: getuid has no preconditions and touches no memory.
-            let uid = unsafe { libc::getuid() };
-            run("launchctl", &["kickstart", "-k", &format!("gui/{uid}/{}", label())])
-        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -714,7 +519,7 @@ pub mod agent {
                 .map(|_| ())
                 .map_err(|e| format!("Couldn't start Firefox's add-on helper: {e}"))
         }
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(unix)]
         {
             if systemd_unit().is_some_and(|p| p.is_file()) {
                 return run("systemctl", &["--user", "restart", &name()]);
@@ -751,7 +556,6 @@ pub mod agent {
     }
 
     /// Stop the agent its PID file names, where no service manager restarts it.
-    #[cfg(not(target_os = "macos"))]
     fn stop_by_pid() {
         let Some(file) = state_dir().map(|d| d.join("agent.pid")) else { return };
         let pid = std::fs::read_to_string(&file).ok().and_then(|s| s.trim().parse::<u32>().ok());
@@ -780,22 +584,6 @@ pub mod tests {
     use std::sync::Arc;
     use std::sync::Mutex as StdMutex;
     use tokio::sync::Notify;
-
-    #[cfg(unix)]
-    #[test]
-    fn only_a_refused_firefox_folder_is_blocked() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::tempdir().unwrap();
-        let firefox = dir.path().join("Firefox");
-        assert!(!data_blocked(&firefox), "a Firefox that never ran");
-        std::fs::create_dir(&firefox).unwrap();
-        std::fs::write(firefox.join("profiles.ini"), "[Profile0]\n").unwrap();
-        assert!(!data_blocked(&firefox));
-        std::fs::set_permissions(&firefox, std::fs::Permissions::from_mode(0o000)).unwrap();
-        let blocked = data_blocked(&firefox);
-        std::fs::set_permissions(&firefox, std::fs::Permissions::from_mode(0o755)).unwrap();
-        assert!(blocked);
-    }
 
     const LINE_OK: &str = r#"{"ok":true,"id":"darkreader@viaduct","name":"Dark Reader","version":"4.9.99","profilePath":"/profiles/a","pending":true}"#;
 
@@ -1167,58 +955,5 @@ pub mod tests {
         assert_eq!(s.installs.len(), 2);
         assert_eq!(s.uninstalls.len(), 1);
         assert_eq!(s.most_at_once, 1);
-    }
-
-    /// Byte for byte what persist's launchdPlist writes for the same agent.
-    #[test]
-    fn launch_agent_matches_persists_own() {
-        let env = [("LAVADUCT_STATE_DIR".to_string(), "/tmp/a&b".to_string())];
-        let plist = agent::launchd_plist(
-            "io.github.magicelk235.lavaduct-agent-1a2b3c4d",
-            "/Applications/Lavaduct.app/Contents/Resources/node/node",
-            "/Applications/Lavaduct.app/Contents/Resources/firefox/persist.mjs",
-            &env,
-            "/tmp/a&b/agent.log",
-        );
-        let expected = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
-<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">
-<plist version=\"1.0\">
-<dict>
-\t<key>Label</key>
-\t<string>io.github.magicelk235.lavaduct-agent-1a2b3c4d</string>
-\t<key>ProgramArguments</key>
-\t<array>
-\t\t<string>/Applications/Lavaduct.app/Contents/Resources/node/node</string>
-\t\t<string>/Applications/Lavaduct.app/Contents/Resources/firefox/persist.mjs</string>
-\t\t<string>supervise</string>
-\t</array>
-\t<key>EnvironmentVariables</key>
-\t<dict>
-\t\t<key>LAVADUCT_STATE_DIR</key>
-\t\t<string>/tmp/a&amp;b</string>
-\t</dict>
-\t<key>RunAtLoad</key>
-\t<true/>
-\t<key>KeepAlive</key>
-\t<true/>
-\t<key>ProcessType</key>
-\t<string>Background</string>
-\t<key>StandardOutPath</key>
-\t<string>/tmp/a&amp;b/agent.log</string>
-\t<key>StandardErrorPath</key>
-\t<string>/tmp/a&amp;b/agent.log</string>
-</dict>
-</plist>
-";
-        assert_eq!(plist, expected);
-        assert!(!agent::launchd_plist("l", "n", "c", &[], "log").contains("EnvironmentVariables"));
-    }
-
-    #[test]
-    fn viaduct_agent_counts_only_while_it_runs() {
-        let running = "gui/501/com.magicelk235.viaduct.firefox-agent = {\n\tactive count = 1\n\tstate = running\n\tpid = 1234\n}";
-        let stopped = "gui/501/com.magicelk235.viaduct.firefox-agent = {\n\tactive count = 0\n\tstate = spawn scheduled\n}";
-        assert!(agent::job_running(running));
-        assert!(!agent::job_running(stopped));
     }
 }
