@@ -1,19 +1,19 @@
 import Foundation
 
-/// `ViaductHelper agent`: what launchd runs for the Firefox agent. It becomes
+/// `LavaductHelper agent`: what launchd runs for the Firefox agent. It becomes
 /// the app's bundled node running `persist.mjs supervise`.
 enum HelperAgent {
     /// This helper's own executable. Under launchd argv[0] is just
-    /// `ViaductHelper`, so the path has to come from the bundle instead.
+    /// `LavaductHelper`, so the path has to come from the bundle instead.
     static var executableURL: URL {
         Bundle.main.executableURL!.resolvingSymlinksInPath()
     }
 
     /// Node and persist.mjs from the app the helper sits in, two levels up from
-    /// `Contents/Helpers/ViaductHelper`. Nil unless both are there.
+    /// `Contents/Helpers/LavaductHelper`. Nil unless both are there.
     static func bundledRuntime(helperURL: URL) -> (node: URL, persist: URL)? {
         let contents = helperURL.deletingLastPathComponent().deletingLastPathComponent()
-        let node = contents.appendingPathComponent("Resources/bin/node")
+        let node = contents.appendingPathComponent("Resources/node/node")
         let persist = contents.appendingPathComponent("Resources/firefox/persist.mjs")
         let files = FileManager.default
         guard files.fileExists(atPath: node.path), files.fileExists(atPath: persist.path) else { return nil }
@@ -45,7 +45,7 @@ enum HelperAgent {
     /// NSLog puts the reason in the unified log, where a run under launchd can
     /// still be read, and on stderr for a run from Terminal.
     private static func fail(_ reason: String) -> Never {
-        NSLog("ViaductHelper: %@", reason)
+        NSLog("LavaductHelper: %@", reason)
         exit(1)
     }
 }

@@ -3,21 +3,23 @@
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.magicelk235.viaduct.firefox-agent</string>
+    <string>com.wodiom.lavaduct.agent</string>
     <key>BundleProgram</key>
-    <string>Contents/Helpers/ViaductHelper</string>
+    <string>Contents/Helpers/LavaductHelper</string>
     <key>ProgramArguments</key>
     <array>
-        <string>ViaductHelper</string>
+        <string>LavaductHelper</string>
         <string>agent</string>
     </array>
     <key>AssociatedBundleIdentifiers</key>
     <array>
-        <string>com.magicelk235.viaduct</string>
+        <string>com.wodiom.lavaduct</string>
     </array>
     <key>RunAtLoad</key>
     <true/>
     <key>KeepAlive</key>
     <true/>
+    <key>ProcessType</key>
+    <string>Background</string>
 </dict>
 </plist>

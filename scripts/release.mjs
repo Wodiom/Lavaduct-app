@@ -1,6 +1,6 @@
 // Set the app version everywhere it's written, commit and tag it. Pushing the
 // tag runs .github/workflows/release.yml, which builds and signs Windows and
-// Linux into a draft release; scripts/release-mac.mjs adds macOS and publishes it.
+// Linux into a draft release; macos/release.sh adds the Mac app and publishes it.
 //
 // Usage: node scripts/release.mjs <version>    e.g. 0.2.0
 // Nothing is pushed: check the commit, then `git push origin main v<version>`.
@@ -39,6 +39,7 @@ const jsonVersion = (text) => text.replace(/("version":\s*)"[^"]*"/, `$1"${versi
 edit("package.json", jsonVersion);
 edit("src-tauri/tauri.conf.json", jsonVersion);
 edit("src-tauri/Cargo.toml", (text) => text.replace(/^version = "[^"]*"/m, `version = "${version}"`));
+edit("macos/project.yml", (text) => text.replace(/^(\s*MARKETING_VERSION:\s*)"[^"]*"/m, `$1"${version}"`));
 // Keeps package-lock.json and Cargo.lock in step without touching dependencies.
 execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", ["install", "--package-lock-only", "--ignore-scripts"], {
   cwd: root,
@@ -47,7 +48,7 @@ execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", ["install", "--pa
 });
 execFileSync("cargo", ["update", "--workspace", "--offline"], { cwd: join(root, "src-tauri"), stdio: "inherit" });
 
-git("add", "package.json", "package-lock.json", "src-tauri/tauri.conf.json", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock");
+git("add", "package.json", "package-lock.json", "src-tauri/tauri.conf.json", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "macos/project.yml");
 git("commit", "-m", `Lavaduct ${version}`);
 git("tag", "-a", `v${version}`, "-m", `Lavaduct ${version}`);
 console.log(`release: tagged v${version}. Push with: git push origin main v${version}`);

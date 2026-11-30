@@ -1,101 +1,150 @@
-import ServiceManagement
-@testable import Viaduct
+import Foundation
+@testable import Lavaduct
 
-/// The order fakes were called in, shared between them.
-final class FakeEvents { var events: [String] = [] }
+/// Dark Reader in /profiles/a of /usr/bin/firefox, unless a test says otherwise.
+enum PersistFixtures {
+    static func profile(_ name: String, _ path: String, isDefault: Bool, inUse: Bool) -> FirefoxProfile {
+        FirefoxProfile(name: name, path: path, isDefault: isDefault, inUse: inUse)
+    }
 
-/// Persist in memory. Main-actor bound, like everything that calls it.
-@MainActor final class FakePersist: PersistClientProtocol {
-    struct Install: Equatable { let staged: URL; let profile: String?; let firefox: String; let restart: Bool; let launch: Bool }
-    struct Uninstall: Equatable { let id: String; let profile: String?; let restart: Bool }
-    let log: FakeEvents
-    var kept: [PersistAddon] = []
-    var profilesResult = PersistProfiles(firefoxes: [], profiles: [FirefoxFixtures.profile()])
-    var statusResult = PersistStatus(agent: .init(running: true, pid: 1), profiles: [])
-    var installResult: Result<PersistResult, PersistError> = .success(FirefoxFixtures.result())
-    var uninstallError: PersistError?
-    var listError: PersistError?
-    var versionResult: Result<String, PersistError> = .success("0.2.0 (lavaduct 0.1.0)")
-    var onList: (() -> Void)?
-    /// Awaited while an install runs, after a successful one is kept, the way
-    /// persist records an add-on before it waits on Firefox.
-    var onInstall: (() async -> Void)?
-    private(set) var installs: [Install] = []
-    private(set) var uninstalls: [Uninstall] = []
+    static func addon(_ id: String, _ profilePath: String) -> PersistAddon {
+        PersistAddon(id: id, name: "Dark Reader", version: "4.9.99", profilePath: profilePath,
+                     dir: "/state/\(id)", firefox: "/usr/bin/firefox")
+    }
 
-    init(log: FakeEvents = FakeEvents()) { self.log = log }
+    static func result(_ id: String, _ profilePath: String, pending: Bool) -> PersistResult {
+        PersistResult(id: id, name: "Dark Reader", version: "4.9.99", profilePath: profilePath, pending: pending)
+    }
+}
+
+/// tokio's Notify: `notifyOne` wakes one waiter, or leaves a permit for the
+/// next `notified()` when nobody waits yet.
+final class TestNotify: @unchecked Sendable {
+    private let lock = NSLock()
+    private var permits = 0
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func notifyOne() {
+        let waiter: CheckedContinuation<Void, Never>? = lock.withLock {
+            if waiters.isEmpty { permits += 1; return nil }
+            return waiters.removeFirst()
+        }
+        waiter?.resume()
+    }
+
+    func notified() async {
+        await withCheckedContinuation { (waiter: CheckedContinuation<Void, Never>) in
+            let now: Bool = lock.withLock {
+                if permits > 0 { permits -= 1; return true }
+                waiters.append(waiter)
+                return false
+            }
+            if now { waiter.resume() }
+        }
+    }
+}
+
+/// Persist in memory.
+final class FakePersist: PersistClient, @unchecked Sendable {
+    struct Install: Equatable {
+        var staged: URL
+        var profile: String?
+        var firefox: String
+        var restart: Bool
+        var launch: Bool
+    }
+
+    struct Uninstall: Equatable {
+        var id: String
+        var profile: String?
+        var restart: Bool
+    }
+
+    struct State {
+        var kept: [PersistAddon] = []
+        var profiles: [FirefoxProfile] = []
+        var installResult: Result<PersistResult, PersistError>?
+        var uninstallError: PersistError?
+        var listError: PersistError?
+        var installs: [Install] = []
+        var uninstalls: [Uninstall] = []
+        /// Calls running right now, and the most that ever ran at once.
+        var running = 0
+        var mostAtOnce = 0
+    }
+
+    private let lock = NSLock()
+    private var _state = State()
+    /// When set, an install waits here once it has started.
+    let hold: TestNotify?
+    /// Notified when a held install reaches `hold`.
+    let reached = TestNotify()
+
+    init(hold: TestNotify? = nil) {
+        self.hold = hold
+    }
+
+    var state: State { lock.withLock { _state } }
+
+    func update<T>(_ body: (inout State) -> T) -> T {
+        lock.withLock { body(&_state) }
+    }
+
+    private func enter() {
+        update { s in
+            s.running += 1
+            s.mostAtOnce = max(s.mostAtOnce, s.running)
+        }
+    }
+
+    private func leave() {
+        update { $0.running -= 1 }
+    }
 
     func install(staged: URL, profile: String?, firefox: String, restart: Bool, launch: Bool,
-                 streamLog: Bool) async throws -> PersistResult {
-        log.events.append("install")
-        installs.append(Install(staged: staged, profile: profile, firefox: firefox, restart: restart, launch: launch))
-        if case .success(let result) = installResult {
-            kept.removeAll { $0.id == result.id && $0.profilePath == result.profilePath }
-            kept.append(PersistAddon(id: result.id, name: result.name, version: result.version,
-                                     profilePath: result.profilePath, dir: "/state/\(result.id)",
-                                     firefox: FirefoxFixtures.binary(of: firefox)))
+                 log: (@Sendable (String) -> Void)?) async throws -> PersistResult {
+        enter()
+        let result: Result<PersistResult, PersistError> = update { s in
+            s.installs.append(Install(staged: staged, profile: profile, firefox: firefox, restart: restart, launch: launch))
+            let result = s.installResult
+                ?? .success(PersistFixtures.result("darkreader@viaduct", profile ?? "/profiles/a", pending: false))
+            if case .success(let r) = result {
+                s.kept.removeAll { $0.id == r.id && $0.profilePath == r.profilePath }
+                s.kept.append(PersistFixtures.addon(r.id, r.profilePath))
+            }
+            return result
         }
-        await onInstall?()
-        return try installResult.get()
+        if let hold {
+            reached.notifyOne()
+            await hold.notified()
+        }
+        leave()
+        return try result.get()
     }
 
     func uninstall(id: String, profile: String?, restart: Bool) async throws -> PersistResult {
-        log.events.append("uninstall")
-        uninstalls.append(Uninstall(id: id, profile: profile, restart: restart))
-        if let uninstallError { throw uninstallError }
-        kept.removeAll { $0.id == id && (profile == nil || $0.profilePath == profile) }
-        return FirefoxFixtures.result(id: id)
+        enter()
+        defer { leave() }
+        return try update { s -> Result<PersistResult, PersistError> in
+            s.uninstalls.append(Uninstall(id: id, profile: profile, restart: restart))
+            if let error = s.uninstallError { return .failure(error) }
+            s.kept.removeAll { $0.id == id && (profile == nil || $0.profilePath == profile) }
+            return .success(PersistFixtures.result(id, profile ?? "/profiles/a", pending: false))
+        }.get()
     }
 
     func list() async throws -> [PersistAddon] {
-        onList?()
-        if let listError { throw listError }
-        return kept
+        let s = state
+        if let error = s.listError { throw error }
+        return s.kept
     }
 
-    func status() async throws -> PersistStatus { statusResult }
-
-    func profiles(firefox: String?) async throws -> PersistProfiles { profilesResult }
-
-    func version() async throws -> String { try versionResult.get() }
-}
-
-/// The Firefox agent, as a status the test sets and register/unregister calls it counts.
-final class FakeAgent: FirefoxAgentControlling {
-    let log: FakeEvents
-    var status: SMAppService.Status
-    var statusAfterRegister: SMAppService.Status = .enabled
-    private(set) var registerCount = 0
-    private(set) var unregisterCount = 0
-    init(log: FakeEvents = FakeEvents(), status: SMAppService.Status = .notRegistered) { self.log = log; self.status = status }
-    func register() throws { registerCount += 1; log.events.append("register"); status = statusAfterRegister }
-    func unregister() throws { unregisterCount += 1; log.events.append("unregister"); status = .notRegistered }
-}
-
-/// Dark Reader in the default profile of /Applications/Firefox.app, unless a test says otherwise.
-enum FirefoxFixtures {
-    /// What persist records as a kept add-on's Firefox: the binary inside the
-    /// app `--firefox` named, not the app itself.
-    static func binary(of app: String = "/Applications/Firefox.app") -> String {
-        URL(fileURLWithPath: app).appendingPathComponent("Contents/MacOS/firefox").path
+    func status() async throws -> PersistStatus {
+        PersistStatus(agent: .init(running: true, pid: 1), profiles: [])
     }
 
-    static func addon(id: String = "darkreader@viaduct", profilePath: String = "/profiles/a", version: String = "4.9.99") -> PersistAddon {
-        PersistAddon(id: id, name: "Dark Reader", version: version, profilePath: profilePath,
-                     dir: "/state/\(id)", firefox: binary())
-    }
-
-    static func result(id: String = "darkreader@viaduct", profilePath: String = "/profiles/a", pending: Bool = false) -> PersistResult {
-        PersistResult(id: id, name: "Dark Reader", version: "4.9.99", profilePath: profilePath, pending: pending)
-    }
-
-    static func profile(name: String = "default-release", path: String = "/profiles/a", isDefault: Bool = true,
-                        inUse: Bool = false) -> PersistProfiles.Profile {
-        PersistProfiles.Profile(name: name, path: path, isDefault: isDefault, inUse: inUse)
-    }
-
-    static func install(path: String = "/Applications/Firefox.app") -> FirefoxLocator.Install {
-        FirefoxLocator.Install(bundleID: "org.mozilla.firefox", appURL: URL(fileURLWithPath: path),
-                               displayName: "Firefox", version: "160.0")
+    func profiles(firefox: String?) async throws -> PersistProfiles {
+        PersistProfiles(firefoxes: [FirefoxInstall(channel: "release", version: "160.0", path: "/usr/bin/firefox")],
+                        profiles: state.profiles)
     }
 }

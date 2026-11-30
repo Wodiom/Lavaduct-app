@@ -28,7 +28,8 @@ targets:
         - LavaductTests
     sources:
       - path: Sources
-      - path: AppIcon.icon
+      # The Icon Composer source the Tauri app also renders its icons from.
+      - path: ../AppIcon.icon
       - path: Assets.xcassets
       # The bundled node and npm, fetched by the "Fetch Node" phase.
       - path: Resources/node
@@ -67,8 +68,7 @@ targets:
         # Sparkle: appcast.xml rides along with every GitHub release, so
         # /releases/latest/download always resolves to the current feed.
         SUFeedURL: "https://github.com/Wodiom/Lavaduct-app/releases/latest/download/appcast.xml"
-        SUPublicEDKey: ""
-        SUAutomaticallyUpdate: true
+        SUPublicEDKey: "BgF8mTpmzg7+/xLF0/EolVE0Dn9EtuBfESAJ1ClyE1w="
         LSMinimumSystemVersion: "13.0"
         NSHumanReadableCopyright: "Copyright © 2026 Yehonatan Cohen. PolyForm Shield License 1.0.0."
         LSApplicationCategoryType: public.app-category.utilities

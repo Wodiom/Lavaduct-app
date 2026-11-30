@@ -33,31 +33,31 @@ struct Paths: Sendable {
     var sources: URL { data.appendingPathComponent("sources", isDirectory: true) }
 }
 
-// MARK: - Progress
+// MARK: - ConvertProgress
 
 enum Stage: String, Codable, Sendable {
     case downloading, converting, installing, done
 }
 
 /// A conversion's progress, as the Convert window and the store page show it.
-struct Progress: Equatable, Sendable {
+struct ConvertProgress: Equatable, Sendable {
     var stage: Stage
     var fraction: Double
     var message: String
 
     /// The track the Mac app always used: each step at (index + 1) / 7.
-    static func of(_ stage: Stage, step: Int, _ message: String) -> Progress {
-        Progress(stage: stage, fraction: Double(step) / 7, message: message)
+    static func of(_ stage: Stage, step: Int, _ message: String) -> ConvertProgress {
+        ConvertProgress(stage: stage, fraction: Double(step) / 7, message: message)
     }
 
-    static func downloading(_ message: String) -> Progress {
-        Progress(stage: .downloading, fraction: 0, message: message)
+    static func downloading(_ message: String) -> ConvertProgress {
+        ConvertProgress(stage: .downloading, fraction: 0, message: message)
     }
 
-    static let unpacking = Progress.of(.converting, step: 1, "Unpacking extension")
-    static let staging = Progress.of(.converting, step: 3, "Converting for Firefox")
-    static let installing = Progress.of(.installing, step: 6, "Adding to Firefox")
-    static let done = Progress.of(.done, step: 7, "Installed")
+    static let unpacking = ConvertProgress.of(.converting, step: 1, "Unpacking extension")
+    static let staging = ConvertProgress.of(.converting, step: 3, "Converting for Firefox")
+    static let installing = ConvertProgress.of(.installing, step: 6, "Adding to Firefox")
+    static let done = ConvertProgress.of(.done, step: 7, "Installed")
 }
 
 // MARK: - History
@@ -315,7 +315,7 @@ struct InstalledAddon: Equatable, Sendable, Identifiable {
 
 /// What the core tells the app and asks of the license.
 protocol CoreHost: AnyObject, Sendable {
-    func progress(_ progress: Progress)
+    func progress(_ progress: ConvertProgress)
     func installedChanged()
     /// A weekly update found a new version and couldn't convert it.
     func updateFailed(name: String)

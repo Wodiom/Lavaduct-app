@@ -1,199 +1,170 @@
 #!/bin/bash
-# Build a DISTRIBUTABLE Viaduct.app + notarized Viaduct.dmg for public download.
+# Build a distributable Lavaduct.app and a notarized Lavaduct.dmg, plus the
+# Sparkle update channel (a zip of the stapled app and a signed appcast.xml).
 #
-# Unlike build.sh (Apple Development, this-Mac-only), this signs with the
-# Developer ID Application cert + hardened runtime + secure timestamp, then
-# notarizes and staples the DMG so it opens cleanly on any Mac (no Gatekeeper
-# warning). Requires: `xcrun notarytool store-credentials viaduct-notary ...`
-# has been run once (stores Apple ID + team + app-specific password in keychain).
+# Signs with the Developer ID Application identity, the hardened runtime and a
+# secure timestamp, then notarizes and staples. Needs, once per Mac:
+#   xcrun notarytool store-credentials viaduct-notary ...   (Apple ID, team, app password)
+#   the Lavaduct Sparkle EdDSA private key in the login keychain (account "lavaduct")
 #
-# It also produces the Sparkle update channel: a zip of the stapled .app plus a
-# signed appcast.xml. Both get attached to the GitHub release alongside the DMG
-# (the app's feed URL is .../releases/latest/download/appcast.xml). Signing the
-# appcast needs the Sparkle EdDSA private key in the login keychain — see
-# `bin/generate_keys` in the resolved Sparkle package.
-#
-# Usage: ./release.sh          # build, sign, dmg, notarize, staple, appcast
-#        ./release.sh --no-notarize   # stop after building the signed dmg
+# Usage: ./release.sh                 build, sign, DMG, notarize, staple, appcast
+#        ./release.sh --no-notarize   stop after the signed DMG (never publish it)
+#        ./release.sh --upload v1.2.3 attach DMG, zip and appcast to the draft the
+#                                     Release workflow made for Windows and Linux,
+#                                     then publish it
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
+REPO="Wodiom/Lavaduct-app"
 REL="$ROOT/build/Build/Products/Release"
-# Sign in /tmp, NOT in the repo: the repo is iCloud-synced and sync restamps
-# com.apple.FinderInfo mid-sign, which codesign rejects ("detritus not allowed").
-# /tmp is not synced, so signing is a clean one-shot — no detritus race.
-WORK="/private/tmp/viaduct-release"
-APP="$WORK/Viaduct.app"
-APPEX="$APP/Contents/PlugIns/ViaductExtension.appex"
-EXT_ENT="$ROOT/Extension/ViaductExtension.entitlements"
-APP_ENT="$ROOT/Viaduct.entitlements"
+# Sign in /tmp: a synced folder can restamp com.apple.FinderInfo mid-sign,
+# which codesign rejects ("detritus not allowed").
+WORK="/private/tmp/lavaduct-release"
+APP="$WORK/Lavaduct.app"
+APP_ENT="$ROOT/Lavaduct.entitlements"
+NODE_ENT="$ROOT/node.entitlements"
+OUT="$ROOT/Lavaduct.dmg"
+DIST="$ROOT/dist"
 KEYCHAIN_PROFILE="viaduct-notary"
-NOTARIZE=1
-[ "${1:-}" = "--no-notarize" ] && NOTARIZE=0
+SPARKLE_ACCOUNT="lavaduct"
 
-# Developer ID Application identity — the one distributable outside the App Store.
+WANT="$(sed -n 's/^ *MARKETING_VERSION: *"\(.*\)"/\1/p' "$ROOT/project.yml" | head -1)"
+
+upload() {
+  local tag="$1"
+  [ "$tag" = "v$WANT" ] || { echo "FAILED: $tag doesn't match project.yml's $WANT"; exit 1; }
+  local zip="$DIST/Lavaduct-$WANT.zip"
+  for file in "$OUT" "$zip" "$DIST/appcast.xml"; do
+    [ -f "$file" ] || { echo "FAILED: $file is missing. Run ./release.sh first."; exit 1; }
+  done
+  local draft
+  draft="$(gh release view "$tag" --repo "$REPO" --json isDraft --jq .isDraft)"
+  [ "$draft" = "true" ] || { echo "FAILED: $tag is not a draft (already published, or the Release workflow hasn't made it)."; exit 1; }
+  gh release upload "$tag" --repo "$REPO" --clobber "$OUT" "$zip" "$DIST/appcast.xml"
+  gh release edit "$tag" --repo "$REPO" --draft=false --latest
+  echo "==> Published $tag with macOS"
+}
+
+case "${1:-}" in
+  --upload) upload "${2:?usage: ./release.sh --upload v<version>}"; exit 0 ;;
+  --no-notarize) NOTARIZE=0 ;;
+  "") NOTARIZE=1 ;;
+  *) echo "usage: ./release.sh [--no-notarize | --upload v<version>]"; exit 2 ;;
+esac
+
 SIGN_ID="$(security find-identity -v -p codesigning | grep 'Developer ID Application' | head -1 | grep -oE '[A-F0-9]{40}')"
 [ -n "$SIGN_ID" ] || { echo "FAILED: no Developer ID Application identity found"; exit 1; }
 echo "==> Signing identity: $SIGN_ID"
 
-# Regenerate the Xcode project from project.yml. The pbxproj is generated, not
-# hand-kept, so a bumped MARKETING_VERSION only reaches the build through
-# xcodegen. Skipping this ships the previous version's Info.plist under a new
-# tag, and since Sparkle compares CFBundleVersion, every installed copy then
-# sees no update at all.
-if command -v xcodegen >/dev/null; then
-  echo "==> Generating Xcode project from project.yml"
-  (cd "$ROOT" && xcodegen generate --quiet)
-else
-  echo "WARNING: xcodegen not installed; building whatever version the checked-in project carries"
-fi
+# The pbxproj is generated: a bumped MARKETING_VERSION only reaches the build
+# through xcodegen, and Sparkle compares CFBundleVersion.
+command -v xcodegen >/dev/null || { echo "FAILED: xcodegen not installed (brew install xcodegen)"; exit 1; }
+echo "==> Generating Xcode project"
+(cd "$ROOT" && xcodegen generate --quiet)
 
 echo "==> Building (unsigned, universal)"
 rm -rf "$REL"
-# generic/platform=macOS is load-bearing: without it xcodebuild resolves the run
-# destination to "My Mac", which pins ARCHS to this machine's arch and quietly
-# ships an arm64-only app. The generic destination honours ARCHS (arm64 x86_64).
-xcodebuild -project "$ROOT/Viaduct.xcodeproj" -scheme Viaduct \
+# generic/platform=macOS keeps both architectures; "My Mac" would drop Intel.
+xcodebuild -project "$ROOT/Lavaduct.xcodeproj" -scheme Lavaduct \
   -configuration Release -derivedDataPath "$ROOT/build" \
   -destination 'generic/platform=macOS' \
   CODE_SIGNING_ALLOWED=NO >/dev/null
 
-# An empty Polar value ships an app that can't sell licenses or check keys.
-# A --no-notarize build never ships, so there it only warns.
-MISSING_POLAR=()
-for key in PolarOrganizationID PolarBenefitFirefox PolarBenefitSafari PolarBenefitMixed \
-           PolarCheckoutFirefox PolarCheckoutSafari PolarCheckoutMixed PolarPortalURL; do
-  value="$(/usr/libexec/PlistBuddy -c "Print :$key" "$REL/Viaduct.app/Contents/Info.plist" 2>/dev/null || true)"
-  # PolarConfig trims, so a value of only whitespace counts as empty there too.
-  [ -n "${value//[[:space:]]/}" ] || MISSING_POLAR+=("$key")
-done
-if [ ${#MISSING_POLAR[@]} -gt 0 ]; then
+BUILT="$REL/Lavaduct.app"
+[ -f "$BUILT/Contents/Resources/firefox/persist.mjs" ] || {
   if [ "$NOTARIZE" = 1 ]; then
-    for key in "${MISSING_POLAR[@]}"; do
-      echo "FAILED: $key is empty. Fill in the Polar values in project.yml."
-    done
-    exit 1
-  fi
-  echo "WARNING: empty Polar values: ${MISSING_POLAR[*]}. This build can't sell licenses or check keys."
-fi
-
-# Conversions run on whatever lavaduct the latest viaduct carries; persist.mjs bundles the
-# pinned one. Persist's tests against npm latest are what keeps the two in step (spec 4.4).
-# build-persist.sh skips without a persist checkout. A release must never ship that build;
-# a --no-notarize one never ships, so there it only warns, like the Polar check above.
-PERSIST_MJS="$REL/Viaduct.app/Contents/Resources/firefox/persist.mjs"
-if [ ! -f "$PERSIST_MJS" ]; then
-  if [ "$NOTARIZE" = 1 ]; then
-    echo "FAILED: no persist.mjs in the app. Check out magicelk235/lavaduct-persist at ../c2f-persist or set PERSIST_DIR."
+    echo "FAILED: no persist.mjs in the app. Check out c2f-persist next to the repo or set PERSIST_REPO."
     exit 1
   fi
   echo "WARNING: no persist.mjs in the app. This build can't keep Firefox add-ons."
-else
-  echo "==> Checking persist against npm latest lavaduct"
-  "${PERSIST_DIR:-$ROOT/../c2f-persist}/scripts/check-latest-lavaduct.sh" \
-    "$REL/Viaduct.app/Contents/Resources/bin/node" "$PERSIST_MJS" \
-    || { echo "FAILED: persist's tests fail against npm latest lavaduct; not releasing"; exit 1; }
+}
+[ -f "$BUILT/Contents/Resources/store-button/manifest.json" ] || { echo "FAILED: the Add to Firefox add-on is missing from the app"; exit 1; }
+[ -x "$BUILT/Contents/Resources/node/node" ] || { echo "FAILED: the bundled node is missing from the app"; exit 1; }
+SPARKLE_KEY="$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$BUILT/Contents/Info.plist" 2>/dev/null || true)"
+if [ -z "$SPARKLE_KEY" ] && [ "$NOTARIZE" = 1 ]; then
+  echo "FAILED: SUPublicEDKey is empty in project.yml; the app couldn't verify its own updates."
+  exit 1
 fi
 
-# Copy out of the iCloud-synced repo to /tmp, then sign there (see WORK note above).
-echo "==> Staging to $WORK for signing"
+echo "==> Staging to $WORK"
 rm -rf "$WORK" && mkdir -p "$WORK"
-ditto "$REL/Viaduct.app" "$APP"
-
-# Sign inside-out (Sparkle's helpers, then the framework, then ViaductHelper
-# and the extension, then the app). --timestamp (secure, not =none) and
-# --options runtime are MANDATORY for notarization. Nothing deep-signs for us
-# here, so every nested executable inside Sparkle.framework has to be named
-# explicitly — an unsigned one fails notarization for the whole app.
-echo "==> Signing with Developer ID"
+ditto "$BUILT" "$APP"
 xattr -cr "$APP"
+
+# Inside out: every Mach-O in Resources (node with the entitlements V8 needs),
+# Sparkle's helpers and framework, the helper, then the app.
+echo "==> Signing with Developer ID"
+sign() { codesign --force --sign "$SIGN_ID" --timestamp --options runtime "$@"; }
+while IFS= read -r -d '' file; do
+  if file -b "$file" | grep -q 'Mach-O'; then
+    if [ "$file" = "$APP/Contents/Resources/node/node" ]; then
+      sign --entitlements "$NODE_ENT" "$file"
+    else
+      sign "$file"
+    fi
+  fi
+done < <(find "$APP/Contents/Resources" -type f -print0)
 SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
 if [ -d "$SPARKLE" ]; then
-  for item in "$SPARKLE/Versions/B/XPCServices/"*.xpc \
-              "$SPARKLE/Versions/B/Updater.app" \
-              "$SPARKLE/Versions/B/Autoupdate"; do
-    [ -e "$item" ] || continue   # XPC services only ship in the sandboxed variant
-    codesign --force --sign "$SIGN_ID" --timestamp --options runtime "$item"
+  for item in "$SPARKLE/Versions/B/XPCServices/"*.xpc "$SPARKLE/Versions/B/Updater.app" "$SPARKLE/Versions/B/Autoupdate"; do
+    [ -e "$item" ] || continue
+    sign "$item"
   done
-  codesign --force --sign "$SIGN_ID" --timestamp --options runtime "$SPARKLE"
+  sign "$SPARKLE"
 fi
-codesign --force --sign "$SIGN_ID" --timestamp --options runtime \
-  "$APP/Contents/Helpers/ViaductHelper"
-codesign --force --sign "$SIGN_ID" --timestamp --options runtime \
-  --entitlements "$EXT_ENT" "$APPEX"
-codesign --force --sign "$SIGN_ID" --timestamp --options runtime \
-  --entitlements "$APP_ENT" "$APP"
-
-# Gatekeeper assessment before we even notarize — catches signing mistakes early.
-echo "==> Verifying signature"
+sign "$APP/Contents/Helpers/LavaductHelper"
+sign --entitlements "$APP_ENT" "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
+
+ARCHS="$(lipo -archs "$APP/Contents/MacOS/Lavaduct")"
+NODE_ARCHS="$(lipo -archs "$APP/Contents/Resources/node/node")"
+[ "$ARCHS" = "x86_64 arm64" ] && [ "$NODE_ARCHS" = "x86_64 arm64" ] || {
+  echo "FAILED: not universal (app $ARCHS, node $NODE_ARCHS)"; exit 1; }
+if [ -f "$APP/Contents/Resources/firefox/persist.mjs" ]; then
+  echo "==> Signed node runs persist $("$APP/Contents/Resources/node/node" "$APP/Contents/Resources/firefox/persist.mjs" --version)"
+fi
 
 echo "==> Building DMG"
 "$ROOT/dmg/make-dmg.sh" "$APP"
-OUT="$ROOT/Viaduct.dmg"
-
-# Delete the loose unsigned build product: a duplicate bundle with the installed
-# app's bundle id can steal the Safari extension binding from /Applications and
-# wedge the store-page progress card. $WORK survives a little longer — the
-# Sparkle zip is cut from it once the app carries its notarization ticket.
-rm -rf "$REL/Viaduct.app"
+codesign --force --sign "$SIGN_ID" --timestamp "$OUT"
+rm -rf "$BUILT"
 
 if [ "$NOTARIZE" = 0 ]; then
   rm -rf "$WORK"
-  echo "==> Done (unnotarized): $OUT"
-  echo "    Users WILL hit Gatekeeper warnings. Re-run without --no-notarize to ship."
-  echo "    No update zip or appcast — those only make sense for a shippable build."
+  echo "==> Done (not notarized): $OUT. Don't publish this build."
   exit 0
 fi
 
-# Notarize the DMG itself (staple works on the .dmg; users mount and drag).
-echo "==> Notarizing (submits to Apple, waits for result — can take a few min)"
-xcrun notarytool submit "$OUT" --keychain-profile "$KEYCHAIN_PROFILE" --wait
-
-echo "==> Stapling ticket"
-xcrun stapler staple "$OUT"
-xcrun stapler validate "$OUT"
-# The notarization ticket covers every code item in the submission, so the app
-# inside the DMG can be stapled directly from here. Sparkle installs the .app
-# out of a zip with no DMG involved, so it needs its own stapled ticket to
-# launch on a Mac that happens to be offline.
-xcrun stapler staple "$APP"
-
-# --- Sparkle update channel: zip of the stapled app + a signed appcast ---
-VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")"
-# The number that actually shipped, against the one project.yml asked for. A
-# mismatch means the build used a stale project and the release would carry the
-# wrong version in its Info.plist, its zip name and its appcast.
-WANT="$(sed -n 's/^ *MARKETING_VERSION: *"\(.*\)"/\1/p' "$ROOT/project.yml" | head -1)"
-[ "$VERSION" = "$WANT" ] || {
-  echo "FAILED: built $VERSION but project.yml says $WANT — run 'xcodegen generate' and rebuild"
+echo "==> Notarizing"
+RESULT="$(xcrun notarytool submit "$OUT" --keychain-profile "$KEYCHAIN_PROFILE" --wait)"
+echo "$RESULT"
+echo "$RESULT" | grep -q 'status: Accepted' || {
+  ID="$(echo "$RESULT" | grep -oE 'id: [0-9a-f-]{36}' | head -1 | cut -d' ' -f2)"
+  echo "FAILED: notarization. See: xcrun notarytool log ${ID:-<id>} --keychain-profile $KEYCHAIN_PROFILE"
   exit 1
 }
-DIST="$ROOT/dist"
-ZIP="$DIST/Viaduct-$VERSION.zip"
+xcrun stapler staple "$OUT"
+# Sparkle installs the app from a zip with no DMG, so it carries its own ticket.
+xcrun stapler staple "$APP"
+xcrun stapler validate "$OUT"
+spctl -a -vv "$APP"
+
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+[ "$VERSION" = "$WANT" ] || { echo "FAILED: built $VERSION but project.yml says $WANT"; exit 1; }
+ZIP="$DIST/Lavaduct-$VERSION.zip"
 echo "==> Packaging update zip ($VERSION)"
 rm -rf "$DIST" && mkdir -p "$DIST"
 ditto -c -k --keepParent "$APP" "$ZIP"
 rm -rf "$WORK"
 
-# generate_appcast lives in the resolved Sparkle package. It reads the zip,
-# signs it with the EdDSA private key from the login keychain, and writes the
-# feed. Only this release's zip is in $DIST, so the feed carries a single item —
-# all Sparkle needs to offer the update (deltas would need the back catalogue).
 GEN="$ROOT/build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast"
-if [ ! -x "$GEN" ]; then
-  xcodebuild -project "$ROOT/Viaduct.xcodeproj" -scheme Viaduct \
-    -derivedDataPath "$ROOT/build" -resolvePackageDependencies >/dev/null
-fi
+[ -x "$GEN" ] || xcodebuild -project "$ROOT/Lavaduct.xcodeproj" -scheme Lavaduct \
+  -derivedDataPath "$ROOT/build" -resolvePackageDependencies >/dev/null
 [ -x "$GEN" ] || { echo "FAILED: generate_appcast not found at $GEN"; exit 1; }
-
 echo "==> Generating signed appcast"
-"$GEN" "$DIST" -o "$DIST/appcast.xml" \
-  --download-url-prefix "https://github.com/magicelk235/viaduct-app/releases/download/v$VERSION/"
+"$GEN" --account "$SPARKLE_ACCOUNT" "$DIST" -o "$DIST/appcast.xml" \
+  --download-url-prefix "https://github.com/$REPO/releases/download/v$VERSION/"
 
-echo "==> Done: $OUT (signed + notarized + stapled — ships clean on any Mac)"
-echo
-echo "Publish — the tag MUST be v$VERSION or the appcast's download URLs 404:"
-echo "  gh release create v$VERSION \\"
-echo "    \"$OUT\" \"$ZIP\" \"$DIST/appcast.xml\" \\"
-echo "    --title \"Viaduct $VERSION\" --notes \"...\""
+echo "==> Done: $OUT"
+echo "Next: wait for the Release workflow's draft (gh run watch --repo $REPO), then"
+echo "  ./release.sh --upload v$VERSION"

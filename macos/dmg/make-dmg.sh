@@ -1,17 +1,16 @@
 #!/bin/bash
-# Build a distributable Viaduct.dmg: faux dark-Safari-window background (see
-# make-dmg-bg.swift), app and /Applications symlink flanking a ghost arch.
-# Run build.sh first (or pass an existing .app). Native hdiutil + AppleScript,
-# no third-party tooling. Run from anywhere — paths resolve to the repo root.
+# Build a distributable Lavaduct.dmg: the ember background from make-dmg-bg.swift,
+# the app and an /Applications link either side of the arrow. Native hdiutil and
+# AppleScript, no third-party tooling. Pass the .app to package.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"   # repo root (this script lives in dmg/)
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"   # the macos folder (this script lives in dmg/)
 cd "$ROOT"                                  # so the bg renderer finds its assets
-APP="${1:-$ROOT/build/Build/Products/Release/Viaduct.app}"
+APP="${1:-$ROOT/build/Build/Products/Release/Lavaduct.app}"
 [ -d "$APP" ] || { echo "FAILED: app not found at $APP (run ./build.sh first)"; exit 1; }
 
-VOL="Install Viaduct"
-OUT="$ROOT/Viaduct.dmg"
+VOL="Install Lavaduct"
+OUT="$ROOT/Lavaduct.dmg"
 BG="$ROOT/dmg/dmg-bg.png"
 STAGE="$(mktemp -d)"
 RW="$(mktemp -u).dmg"
@@ -21,7 +20,7 @@ echo "==> Rendering background"
 swift "$ROOT/dmg/make-dmg-bg.swift" >/dev/null
 
 echo "==> Staging"
-ditto "$APP" "$STAGE/Viaduct.app"
+ditto "$APP" "$STAGE/Lavaduct.app"
 ln -s /Applications "$STAGE/Applications"
 mkdir "$STAGE/.background"
 cp "$BG" "$STAGE/.background/bg.png"
@@ -44,7 +43,7 @@ tell application "Finder"
     set arrangement of theViewOptions to not arranged
     set icon size of theViewOptions to 96
     set background picture of theViewOptions to file ".background:bg.png"
-    set position of item "Viaduct.app" of container window to {150, 240}
+    set position of item "Lavaduct.app" of container window to {150, 240}
     set position of item "Applications" of container window to {470, 240}
     update without registering applications
     delay 1

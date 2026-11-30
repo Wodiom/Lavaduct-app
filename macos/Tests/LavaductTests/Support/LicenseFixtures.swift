@@ -1,79 +1,134 @@
-@testable import Viaduct
+@testable import Lavaduct
 import XCTest
 
-/// Keys, a clock and a LicenseManager that never reach a real store.
+/// Keys, a clock, a keychain and a Polar that never reach the real ones.
 enum LicenseFixtures {
     static let now = Date(timeIntervalSince1970: 1_793_664_000)   // 2026-11-03
-    static let benefitIds: [LicenseTier: String] = [.firefox: "benefit-firefox", .safari: "benefit-safari", .mixed: "benefit-mixed"]
+    static let day: TimeInterval = 86_400
+    static let benefitIds: [(LicenseTier, String)] = [
+        (.firefox, "benefit-firefox"), (.safari, "benefit-safari"), (.mixed, "benefit-mixed"),
+    ]
 
-    /// A key nobody else has. Polar keys come with an activation for this Mac.
-    static func key(_ tier: LicenseTier, provider: StoredKey.Provider = .polar, validated: Date = now) -> StoredKey {
+    static func benefit(_ tier: LicenseTier) -> String { "benefit-\(tier.rawValue)" }
+
+    /// A key nobody else has.
+    static func key(_ tier: LicenseTier, validated: Date = now) -> StoredKey {
         let id = UUID().uuidString
-        return StoredKey(provider: provider, key: "TEST-\(id)", activationId: provider == .polar ? "activation-\(id)" : nil,
-                         tier: tier, lastValidated: validated)
-    }
-
-    /// A manager over `keys`, after its launch check. With the default fakes
-    /// no check connects, so every key keeps its stored tier.
-    @MainActor static func manager(keys: [StoredKey] = [], freeUsed: Int = 0, now: Date = now,
-                                   polar: FakePolar = FakePolar(), gumroad: FakeGumroad = FakeGumroad(),
-                                   name: String = #function, file: String = #fileID) async -> LicenseManager {
-        let defaults = TestDefaults.make(name, file: file)
-        defaults.set(freeUsed, forKey: "freeConversionsUsed")
-        let store = LicenseStore(file: TempDir.make().appendingPathComponent("licenses.json"), defaults: defaults,
-                                 legacyKeychainKey: { nil })
-        store.save(keys)
-        let manager = LicenseManager(store: store, polar: polar, gumroad: gumroad, benefitIds: benefitIds,
-                                     defaults: defaults, now: { now }, macName: { "Test Mac" })
-        await manager.validateStoredKeys()
-        return manager
+        return StoredKey(key: "TEST-\(id)", activationId: "activation-\(id)", tier: tier, lastValidated: validated)
     }
 }
 
-/// Polar, answering from the results set on it. Main-actor bound, so the
-/// launch check's parallel calls can't race on what it records.
-@MainActor
-final class FakePolar: PolarLicensing {
-    var activateResult: Result<PolarActivation, LicenseError> = .failure(.unreachable)
-    /// Keyed by license key; a key without an entry is unreachable.
-    var validateResults: [String: Result<String, LicenseError>] = [:]
-    var deactivateResult: Result<Void, LicenseError> = .success(())
-    /// Keys whose validation answers only after every other key's has.
-    var slowKeys: Set<String> = []
-    private(set) var activatedLabels: [String] = []
-    private(set) var deactivatedActivationIds: [String] = []
+/// An in-memory keychain. `refuse` stands in for one that won't take the key.
+final class MemorySecret: SecretStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: String?
+    let refuse: Bool
 
-    /// Nonisolated so it can be a default argument.
-    nonisolated init() {}
+    init(refuse: Bool = false) { self.refuse = refuse }
+
+    var key: String? {
+        get { lock.lock(); defer { lock.unlock() }; return stored }
+        set { lock.lock(); stored = newValue; lock.unlock() }
+    }
+
+    func get() throws -> String? {
+        if refuse { throw KeychainError(status: -1) }
+        return key
+    }
+
+    func set(_ key: String) throws {
+        if refuse { throw KeychainError(status: -1) }
+        self.key = key
+    }
+
+    func delete() throws {
+        key = nil
+    }
+}
+
+/// Polar, answering from the results set on it.
+final class FakePolar: PolarLicensing, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _activateResult: Result<PolarActivation, LicenseError> = .failure(.unreachable)
+    private var _validateResults: [String: Result<String, LicenseError>] = [:]
+    private var _deactivateResult: Result<Void, LicenseError> = .success(())
+    private var _slowKeys: Set<String> = []
+    private var _activatedLabels: [String] = []
+    private var _deactivated: [String] = []
+    private var _validated: [String] = []
+
+    private func locked<T>(_ body: () -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return body()
+    }
+
+    func activates(_ result: Result<PolarActivation, LicenseError>) { locked { _activateResult = result } }
+    /// A key without an entry is unreachable.
+    func validates(_ key: String, _ result: Result<String, LicenseError>) { locked { _validateResults[key] = result } }
+    func deactivates(_ result: Result<Void, LicenseError>) { locked { _deactivateResult = result } }
+    /// Keys whose validation answers only after a pause.
+    func slow(_ key: String) { locked { _ = _slowKeys.insert(key) } }
+
+    var activatedLabels: [String] { locked { _activatedLabels } }
+    var deactivated: [String] { locked { _deactivated } }
+    var validated: [String] { locked { _validated } }
 
     func activate(key: String, label: String) async throws -> PolarActivation {
-        activatedLabels.append(label)
-        return try activateResult.get()
+        try locked {
+            _activatedLabels.append(label)
+            return _activateResult
+        }.get()
     }
 
     func validate(key: String, activationId: String?) async throws -> String {
-        if slowKeys.contains(key) { try? await Task.sleep(nanoseconds: 200_000_000) }
-        return try validateResults[key, default: .failure(.unreachable)].get()
+        let slow = locked {
+            _validated.append(key)
+            return _slowKeys.contains(key)
+        }
+        if slow { try? await Task.sleep(nanoseconds: 200_000_000) }
+        return try locked { _validateResults[key] ?? .failure(.unreachable) }.get()
     }
 
     func deactivate(key: String, activationId: String) async throws {
-        deactivatedActivationIds.append(activationId)
-        try deactivateResult.get()
+        try locked {
+            _deactivated.append(activationId)
+            return _deactivateResult
+        }.get()
     }
 }
 
-/// Gumroad, answering from `results`. Main-actor bound like `FakePolar`.
-@MainActor
-final class FakeGumroad: GumroadLicensing {
-    /// Keyed by license key; a key without an entry is unreachable.
-    var results: [String: Result<Void, LicenseError>] = [:]
-    private(set) var verifiedKeys: [String] = []
+/// A manager over a saved key, a fake Polar and a fixed clock.
+struct LicenseFixture {
+    let license: LicenseManager
+    let polar: FakePolar
+    let secrets: MemorySecret
+    let dir: URL
 
-    nonisolated init() {}
+    func store() -> LicenseStore {
+        LicenseStore(file: dir.appendingPathComponent("license.json"), secrets: secrets)
+    }
 
-    func verify(key: String) async throws {
-        verifiedKeys.append(key)
-        try results[key, default: .failure(.unreachable)].get()
+    /// Before its launch check. With the default fake Polar no check connects.
+    init(_ key: StoredKey?, polar: FakePolar = FakePolar(), now: Date = LicenseFixtures.now) {
+        dir = TempDir.make()
+        secrets = MemorySecret()
+        self.polar = polar
+        let store = LicenseStore(file: dir.appendingPathComponent("license.json"), secrets: secrets)
+        store.save(key)
+        license = LicenseManager(store: store, polar: polar, benefitIds: LicenseFixtures.benefitIds,
+                                 now: { now }, label: "Test PC",
+                                 quota: FreeQuota(file: dir.appendingPathComponent("free-conversions.json")),
+                                 portalURL: URL(string: "https://polar.sh/magicelklabs/portal"),
+                                 checkoutLink: { _ in URL(string: "https://buy.polar.sh/test")! },
+                                 configDir: dir, appVersion: "1.0.0")
+    }
+
+    /// After its launch check.
+    static func checked(_ key: StoredKey?, polar: FakePolar = FakePolar()) async -> LicenseFixture {
+        let fixture = LicenseFixture(key, polar: polar)
+        await fixture.license.validateStoredKey()
+        return fixture
     }
 }
 

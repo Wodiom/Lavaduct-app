@@ -1,51 +1,71 @@
 #!/bin/bash
-# Download a self-contained official node binary to bundle inside the .app, so end
-# users need NOT install Node themselves. Homebrew's node is a thin launcher linked
-# against ~25 /opt/homebrew dylibs — useless off the build machine; nodejs.org ships
-# a single statically-self-contained bin/node (links only /usr/lib + /System). That's
-# the one we bundle.
+# Download the official Node.js runtime the app bundles, with its npm, into
+# Resources/node, checked against the release's SHASUMS256.txt. The app runs the
+# lavaduct engine and persist on this Node and installs the engine with this npm,
+# so users need nothing installed.
 #
-# nodejs.org has no universal build, so we lipo the arm64 and x64 downloads into one
-# fat binary. Always both slices, regardless of what this build's ARCHS says: a
-# universal .app has to carry a node that runs on either chip, and a single-arch dev
-# build is happy to run a fat one. lipo copies each slice verbatim, so both keep the
-# Node.js Foundation Developer ID signature they shipped with — nothing to re-sign.
+# Layout (the Tauri app's scripts/fetch-node.mjs lays out the same):
+#   Resources/node/node                    universal (arm64 + x86_64) binary
+#   Resources/node/npm/                    the npm package; npm/bin/npm-cli.js runs it
+#   Resources/node/LICENSE
+#   Resources/node/TARGET                  "<version> darwin-universal", what's in place
 #
-# Run by the Xcode "Fetch Node" build phase (idempotent: skips if already present and
-# the right version). The result, Resources/bin/node, is gitignored and produced at build.
+# nodejs.org has no universal build, so the arm64 and x64 downloads are joined
+# with lipo. Always both slices, whatever this build's ARCHS says: a universal
+# .app has to carry a node that runs on either chip. lipo copies each slice
+# verbatim, so both keep the signature they shipped with.
+#
+# Run by the Xcode "Fetch Node" build phase. Idempotent: a matching download
+# already in place is kept. Resources/node is produced at build, not committed.
 set -euo pipefail
 
-# Pin an LTS. Bump deliberately: persist and lavaduct need >=22.13 (their package.json
-# engines); the Safari CLI needs >=18.
-NODE_VER="${VIADUCT_NODE_VERSION:-v22.23.4}"
+# Persist and lavaduct need >=22.13. Same pin as the Tauri app's fetch-node.mjs.
+VERSION="${LAVADUCT_APP_NODE_VERSION:-v22.23.4}"
+TARGET="darwin-universal"
 
-DIR="$(cd "$(dirname "$0")" && pwd)"
-DEST="$DIR/node"
+RESOURCES="$(cd "$(dirname "$0")/.." && pwd)"
+DEST="$RESOURCES/node"
+MARKER="$DEST/TARGET"
+WANTED="$VERSION $TARGET"
 
-# Skip the download if we already have the pinned version with both slices. The
-# binary itself is the state — no marker file to fall out of sync with it.
-if [ -x "$DEST" ] && "$DEST" --version 2>/dev/null | grep -qx "$NODE_VER" \
-   && lipo -archs "$DEST" 2>/dev/null | grep -qw arm64 \
-   && lipo -archs "$DEST" 2>/dev/null | grep -qw x86_64; then
-  echo "fetch-node: $NODE_VER (universal) already present — skipping."
+if [ -f "$MARKER" ] && [ "$(tr -d '\n' < "$MARKER")" = "$WANTED" ] && [ -x "$DEST/node" ] \
+   && [ -f "$DEST/npm/bin/npm-cli.js" ]; then
+  echo "fetch-node: $WANTED already present, skipping."
   exit 0
 fi
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-for NODE_ARCH in arm64 x64; do
-  URL="https://nodejs.org/dist/${NODE_VER}/node-${NODE_VER}-darwin-${NODE_ARCH}.tar.gz"
-  echo "fetch-node: downloading $URL"
-  curl -fsSL "$URL" -o "$work/$NODE_ARCH.tar.gz"
-  # Extract just the binary — we don't ship npm/npx/headers, only the runtime.
-  tar xzf "$work/$NODE_ARCH.tar.gz" -C "$work" --strip-components=2 \
-    "node-${NODE_VER}-darwin-${NODE_ARCH}/bin/node"
-  mv "$work/node" "$work/node-$NODE_ARCH"
+BASE="https://nodejs.org/dist/$VERSION"
+# nodejs.org sits behind a CDN that drops a connection now and then.
+download() {
+  echo "fetch-node: downloading $1"
+  curl -fsSL --retry 4 --retry-delay 2 --retry-all-errors --max-time 600 "$1" -o "$2"
+}
+
+download "$BASE/SHASUMS256.txt" "$work/SHASUMS256.txt"
+for ARCH in arm64 x64; do
+  NAME="node-$VERSION-darwin-$ARCH.tar.gz"
+  download "$BASE/$NAME" "$work/$NAME"
+  EXPECTED="$(awk -v f="$NAME" '$2 == f { print $1 }' "$work/SHASUMS256.txt")"
+  [ -n "$EXPECTED" ] || { echo "error: fetch-node: $NAME isn't listed in SHASUMS256.txt"; exit 1; }
+  ACTUAL="$(shasum -a 256 "$work/$NAME" | awk '{ print $1 }')"
+  if [ "$ACTUAL" != "$EXPECTED" ]; then
+    echo "error: fetch-node: $NAME has SHA-256 $ACTUAL, but SHASUMS256.txt says $EXPECTED. Refusing to use it."
+    exit 1
+  fi
+  tar -xzf "$work/$NAME" -C "$work"
 done
 
-lipo -create "$work/node-arm64" "$work/node-x64" -output "$work/node-universal"
-mkdir -p "$DIR"
-mv "$work/node-universal" "$DEST"
-chmod 0755 "$DEST"
-echo "fetch-node: installed $("$DEST" --version) ($(lipo -archs "$DEST")) → $DEST"
+ARM="$work/node-$VERSION-darwin-arm64"
+X64="$work/node-$VERSION-darwin-x64"
+rm -rf "$DEST"
+mkdir -p "$DEST"
+lipo -create "$ARM/bin/node" "$X64/bin/node" -output "$DEST/node"
+chmod 0755 "$DEST/node"
+# npm is plain JavaScript, the same in both downloads.
+cp -R "$ARM/lib/node_modules/npm" "$DEST/npm"
+cp "$ARM/LICENSE" "$DEST/LICENSE"
+echo "$WANTED" > "$MARKER"
+echo "fetch-node: $WANTED ($(lipo -archs "$DEST/node")) → $DEST"

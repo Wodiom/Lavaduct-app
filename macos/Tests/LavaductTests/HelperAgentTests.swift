@@ -1,27 +1,21 @@
 import XCTest
-@testable import Viaduct
+@testable import Lavaduct
 
+/// HelperAgent is compiled into LavaductHelper, not the app, so this checks
+/// the layout it relies on: what the helper looks for two levels up from
+/// `Contents/Helpers/LavaductHelper` is where `Runtime.locate` finds it.
 final class HelperAgentTests: XCTestCase {
-    private func makeApp(withPersist: Bool) throws -> URL {
-        let contents = TempDir.make().appendingPathComponent("Viaduct.app/Contents")
-        var files = ["Helpers/ViaductHelper", "Resources/bin/node"]
-        if withPersist { files.append("Resources/firefox/persist.mjs") }
-        for file in files.map(contents.appendingPathComponent) {
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            FileManager.default.createFile(atPath: file.path, contents: Data())
+    func testTheHelpersRuntimeIsTheAppsBundledOne() throws {
+        let contents = TempDir.make().appendingPathComponent("Lavaduct.app/Contents")
+        for file in ["Helpers/LavaductHelper", "Resources/node/node", "Resources/firefox/persist.mjs"] {
+            let url = contents.appendingPathComponent(file)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: url.path, contents: Data())
         }
-        return contents
-    }
-
-    func testFindsNodeAndPersistInsideItsOwnApp() throws {
-        let contents = try makeApp(withPersist: true)
-        let runtime = try XCTUnwrap(HelperAgent.bundledRuntime(helperURL: contents.appendingPathComponent("Helpers/ViaductHelper")))
-        XCTAssertEqual(runtime.node.path, contents.appendingPathComponent("Resources/bin/node").path)
-        XCTAssertEqual(runtime.persist.path, contents.appendingPathComponent("Resources/firefox/persist.mjs").path)
-    }
-
-    func testNoRuntimeWhenPersistIsMissing() throws {
-        let contents = try makeApp(withPersist: false)
-        XCTAssertNil(HelperAgent.bundledRuntime(helperURL: contents.appendingPathComponent("Helpers/ViaductHelper")))
+        let runtime = Runtime.locate(resources: contents.appendingPathComponent("Resources"))
+        let helper = contents.appendingPathComponent("Helpers/LavaductHelper")
+        let fromHelper = helper.deletingLastPathComponent().deletingLastPathComponent()
+        XCTAssertEqual(runtime.node?.path, fromHelper.appendingPathComponent("Resources/node/node").path)
+        XCTAssertEqual(runtime.persist?.path, fromHelper.appendingPathComponent("Resources/firefox/persist.mjs").path)
     }
 }

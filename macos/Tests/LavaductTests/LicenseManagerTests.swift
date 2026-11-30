@@ -1,260 +1,307 @@
-@testable import Viaduct
+@testable import Lavaduct
 import XCTest
 
-@MainActor
 final class LicenseManagerTests: XCTestCase {
     private let now = LicenseFixtures.now
-    private let day: TimeInterval = 86_400
+    private let day = LicenseFixtures.day
 
-    func testGumroadKeyAloneIsMixed() async {
-        let m = await LicenseFixtures.manager(keys: [LicenseFixtures.key(.mixed, provider: .gumroad)])
-        XCTAssertEqual(m.entitlements, .mixed)
+    private func key(_ tier: LicenseTier, validated: Date? = nil) -> StoredKey {
+        LicenseFixtures.key(tier, validated: validated ?? now)
     }
 
-    func testSafariAndFirefoxKeysMakeMixed() async {
-        let m = await LicenseFixtures.manager(keys: [LicenseFixtures.key(.safari), LicenseFixtures.key(.firefox)])
-        XCTAssertEqual(m.entitlements, .mixed)
+    func testFirefoxAndMixedKeysUnlockFirefoxAndSafariDoesnt() async {
+        for (tier, unlimited) in [(LicenseTier.firefox, true), (.mixed, true), (.safari, false)] {
+            let f = await LicenseFixture.checked(key(tier))
+            XCTAssertEqual(f.license.firefoxUnlimited(), unlimited, "\(tier)")
+            XCTAssertEqual(f.license.status().tier, tier)
+        }
+        let f = await LicenseFixture.checked(nil)
+        XCTAssertFalse(f.license.firefoxUnlimited())
+        XCTAssertTrue(f.license.hasLaunchAnswer())
     }
 
-    func testFreeQuotaIsSharedAcrossBrowsers() async {
-        let m = await LicenseFixtures.manager()
-        m.recordFreeConversion(.safari)
-        XCTAssertEqual(m.freeConversionsRemaining, 1)
-        XCTAssertTrue(m.canConvert(.firefox))
-        m.recordFreeConversion(.firefox)
-        XCTAssertFalse(m.canConvert(.safari))
-        XCTAssertFalse(m.canConvert(.firefox))
+    func testTheSavedKeyCountsBeforeTheLaunchCheckAnswers() {
+        let f = LicenseFixture(key(.firefox))
+        XCTAssertFalse(f.license.hasLaunchAnswer())
+        XCTAssertTrue(f.license.firefoxUnlimited())
     }
 
-    func testSafariKeyLeavesFirefoxOnTheFreePlan() async {
-        let m = await LicenseFixtures.manager(keys: [LicenseFixtures.key(.safari)], freeUsed: 2)
-        XCTAssertTrue(m.canConvert(.safari))
-        XCTAssertFalse(m.canConvert(.firefox))
-        m.recordFreeConversion(.safari)
-        XCTAssertEqual(m.freeConversionsUsed, 2, "an unlimited browser spends nothing")
-        XCTAssertNil(FreePlan.removalDate(unlimited: m.unlimited(.safari), now: now))
-        XCTAssertEqual(FreePlan.removalDate(unlimited: m.unlimited(.firefox), now: now), now.addingTimeInterval(7 * day))
+    func testOfflineLaunchKeepsAKeyForFourteenDays() async {
+        let fresh = key(.firefox, validated: now - day * 13)
+        var f = await LicenseFixture.checked(fresh)
+        XCTAssertTrue(f.license.firefoxUnlimited())
+        XCTAssertNil(f.license.status().problem)
+
+        let stale = key(.firefox, validated: now - day * 15)
+        f = await LicenseFixture.checked(stale)
+        XCTAssertFalse(f.license.firefoxUnlimited())
+        XCTAssertEqual(f.store().load(), stale, "nothing is deleted while offline")
+        XCTAssertEqual(f.license.status().problem, uncheckedTooLong)
     }
 
-    func testFirefoxKeyLeavesSafariOnTheFreePlan() async {
-        let m = await LicenseFixtures.manager(keys: [LicenseFixtures.key(.firefox)], freeUsed: 1)
-        m.recordFreeConversion(.firefox)
-        XCTAssertEqual(m.freeConversionsRemaining, 1)
-        m.recordFreeConversion(.safari)
-        XCTAssertFalse(m.canConvert(.safari))
-        XCTAssertTrue(m.canConvert(.firefox))
-    }
-
-    func testOfflineLaunchKeepsKeysForFourteenDays() async {
-        let fresh = LicenseFixtures.key(.safari, validated: now.addingTimeInterval(-13 * day))
-        let stale = LicenseFixtures.key(.firefox, validated: now.addingTimeInterval(-15 * day))
-        let m = await LicenseFixtures.manager(keys: [fresh, stale])   // no check can connect
-        XCTAssertTrue(m.hasLaunchAnswer)
-        XCTAssertEqual(m.entitlements, LicenseTier.safari.entitlements)
-        XCTAssertEqual(m.keys.map(\.key), [fresh.key, stale.key], "nothing is deleted while offline")
-        XCTAssertEqual(m.problem, "Couldn't check your license key for 14 days. Viaduct checks again the next time it opens with an internet connection.")
-    }
-
-    func testRejectedKeyIsDroppedAndTheRestStay() async {
-        let safari = LicenseFixtures.key(.safari)
-        let legacy = LicenseFixtures.key(.mixed, provider: .gumroad)
+    func testRejectedKeyIsDroppedWithPolarsWords() async {
+        let stored = key(.mixed)
         let polar = FakePolar()
-        polar.validateResults[safari.key] = .failure(.rejected("License key is no longer active."))
-        let gumroad = FakeGumroad()
-        gumroad.results[legacy.key] = .success(())
-        let m = await LicenseFixtures.manager(keys: [safari, legacy], polar: polar, gumroad: gumroad)
-        XCTAssertEqual(m.keys.map(\.key), [legacy.key])
-        XCTAssertEqual(m.entitlements, .mixed)
-        XCTAssertEqual(m.problem, "Your Safari license key no longer works on this Mac. License key is no longer active.")
+        polar.validates(stored.key, .failure(.rejected("License key is no longer active.")))
+        let f = await LicenseFixture.checked(stored, polar: polar)
+        let status = f.license.status()
+        XCTAssertNil(status.tier)
+        XCTAssertFalse(status.firefoxUnlimited)
+        XCTAssertEqual(status.problem,
+                       "Your Mixed license key no longer works on this computer. License key is no longer active.")
+        XCTAssertNil(f.store().load())
+        XCTAssertNil(f.secrets.key)
     }
 
-    func testTheFirstFailingKeyInTheListIsTheProblemShown() async {
-        let first = LicenseFixtures.key(.safari)
-        let second = LicenseFixtures.key(.firefox)
+    func testUnknownKeyOnLaunchIsDropped() async {
+        let stored = key(.firefox)
         let polar = FakePolar()
-        polar.validateResults[first.key] = .failure(.rejected("License key is no longer active."))
-        polar.validateResults[second.key] = .failure(.unknownKey)
-        polar.slowKeys = [first.key]
-        let m = await LicenseFixtures.manager(keys: [first, second], polar: polar)
-        XCTAssertEqual(m.problem, "Your Safari license key no longer works on this Mac. License key is no longer active.")
+        polar.validates(stored.key, .failure(.unknownKey))
+        let f = await LicenseFixture.checked(stored, polar: polar)
+        XCTAssertEqual(f.license.status().problem, "Your Firefox license key no longer works on this computer.")
     }
 
-    func testGoodCheckRestartsTheGraceAndIsSaved() async {
-        let key = LicenseFixtures.key(.safari, validated: now.addingTimeInterval(-10 * day))
-        let defaults = TestDefaults.make()
-        let store = LicenseStore(file: TempDir.make().appendingPathComponent("licenses.json"), defaults: defaults,
-                                 legacyKeychainKey: { nil })
-        store.save([key])
+    func testGoodCheckRestartsTheGraceAndIsSaved() async throws {
+        let stored = key(.firefox, validated: now - day * 10)
         let polar = FakePolar()
-        polar.validateResults[key.key] = .success(LicenseFixtures.benefitIds[.safari]!)
-        let t = now
-        let m = LicenseManager(store: store, polar: polar, gumroad: FakeGumroad(), benefitIds: LicenseFixtures.benefitIds,
-                               defaults: defaults, now: { t }, macName: { "Test Mac" })
-        await m.validateStoredKeys()
-        XCTAssertEqual(store.load().first?.lastValidated, now)
+        polar.validates(stored.key, .success(LicenseFixtures.benefit(.mixed)))
+        let f = await LicenseFixture.checked(stored, polar: polar)
+        let saved = try XCTUnwrap(f.store().load())
+        XCTAssertEqual(saved.lastValidated, now)
+        XCTAssertEqual(saved.tier, .mixed)
     }
 
     func testUnknownBenefitOnLaunchKeepsTheKeyAsItWas() async {
-        let key = LicenseFixtures.key(.safari, validated: now.addingTimeInterval(-10 * day))
+        let stored = key(.firefox, validated: now - day * 10)
         let polar = FakePolar()
-        polar.validateResults[key.key] = .success("benefit-nobody-configured")
-        let m = await LicenseFixtures.manager(keys: [key], polar: polar)
-        XCTAssertEqual(m.keys, [key], "kept, with its last good check unchanged")
-        XCTAssertEqual(m.entitlements, LicenseTier.safari.entitlements)
-        XCTAssertNil(m.problem)
+        polar.validates(stored.key, .success("benefit-nobody-configured"))
+        let f = await LicenseFixture.checked(stored, polar: polar)
+        XCTAssertEqual(f.store().load(), stored, "kept, with its last good check unchanged")
+        XCTAssertTrue(f.license.firefoxUnlimited())
+        XCTAssertNil(f.license.status().problem)
     }
 
     func testKeyAddedDuringTheLaunchCheckIsKept() async throws {
-        let slow = LicenseFixtures.key(.safari)
-        let defaults = TestDefaults.make()
-        let store = LicenseStore(file: TempDir.make().appendingPathComponent("licenses.json"), defaults: defaults,
-                                 legacyKeychainKey: { nil })
-        store.save([slow])
+        let slow = key(.firefox)
         let polar = FakePolar()
-        polar.slowKeys = [slow.key]
-        polar.validateResults[slow.key] = .success(LicenseFixtures.benefitIds[.safari]!)
-        polar.activateResult = .success(PolarActivation(activationId: "act-new", benefitId: LicenseFixtures.benefitIds[.firefox]!))
-        let t = now
-        let m = LicenseManager(store: store, polar: polar, gumroad: FakeGumroad(), benefitIds: LicenseFixtures.benefitIds,
-                               defaults: defaults, now: { t }, macName: { "Test Mac" })
+        polar.slow(slow.key)
+        polar.validates(slow.key, .failure(.rejected("Revoked.")))
+        polar.activates(.success(PolarActivation(activationId: "act-new", benefitId: LicenseFixtures.benefit(.mixed))))
+        let f = LicenseFixture(slow, polar: polar)
 
-        let check = Task { await m.validateStoredKeys() }
-        await Task.yield()
-        try await m.addKey("NEW-KEY")
-        XCTAssertFalse(m.hasLaunchAnswer, "the key went in while the launch check was still running")
+        let license = f.license
+        let check = Task { await license.validateStoredKey() }
+        // Wait for the check to be under way with Polar.
+        while polar.validated.isEmpty { await Task.yield() }
+        try await f.license.activate("NEW-KEY")
+        XCTAssertFalse(f.license.hasLaunchAnswer(), "the key went in while the launch check was still running")
         await check.value
 
-        XCTAssertEqual(m.keys.map(\.key), [slow.key, "NEW-KEY"])
-        XCTAssertEqual(store.load().map(\.key), [slow.key, "NEW-KEY"])
-        XCTAssertEqual(m.entitlements, .mixed)
+        XCTAssertEqual(f.store().load()?.key, "NEW-KEY")
+        XCTAssertEqual(f.license.status().tier, .mixed)
+        XCTAssertNil(f.license.status().problem)
     }
 
-    func testAddingAPolarKeyActivatesThisMac() async throws {
+    func testAddingAKeyActivatesThisComputer() async throws {
         let polar = FakePolar()
-        polar.activateResult = .success(PolarActivation(activationId: "act-9", benefitId: LicenseFixtures.benefitIds[.firefox]!))
-        let m = await LicenseFixtures.manager(polar: polar)
-        try await m.addKey("  NEW-KEY\n")
-        XCTAssertEqual(polar.activatedLabels, ["Test Mac"])
-        XCTAssertEqual(m.keys, [StoredKey(provider: .polar, key: "NEW-KEY", activationId: "act-9", tier: .firefox, lastValidated: now)])
-        XCTAssertEqual(m.entitlements, LicenseTier.firefox.entitlements)
+        polar.activates(.success(PolarActivation(activationId: "act-9", benefitId: LicenseFixtures.benefit(.firefox))))
+        let f = await LicenseFixture.checked(nil, polar: polar)
+        try await f.license.activate("  NEW-KEY\n")
+        XCTAssertEqual(polar.activatedLabels, ["Test PC"])
+        XCTAssertEqual(f.store().load(),
+                       StoredKey(key: "NEW-KEY", activationId: "act-9", tier: .firefox, lastValidated: now))
+        let status = f.license.status()
+        XCTAssertTrue(status.firefoxUnlimited)
+        XCTAssertEqual(status.keyHint, "••••EW-KEY")
     }
 
     func testKeyForAnotherProductGivesItsActivationBack() async {
         let polar = FakePolar()
-        polar.activateResult = .success(PolarActivation(activationId: "act-x", benefitId: "another-apps-benefit"))
-        let m = await LicenseFixtures.manager(polar: polar)
-        await assertThrows(.notForViaduct) { try await m.addKey("OTHER-APP-KEY") }
-        XCTAssertEqual(polar.deactivatedActivationIds, ["act-x"])
-        XCTAssertTrue(m.keys.isEmpty)
+        polar.activates(.success(PolarActivation(activationId: "act-x", benefitId: "another-apps-benefit")))
+        let f = await LicenseFixture.checked(nil, polar: polar)
+        await assertThrows(.notForThisApp) { try await f.license.activate("OTHER-APP-KEY") }
+        XCTAssertEqual(polar.deactivated, ["act-x"])
+        XCTAssertNil(f.license.status().tier)
     }
 
-    func testGumroadKeyStillAddsAsMixed() async throws {
+    func testSafariKeyGivesItsActivationBack() async {
         let polar = FakePolar()
-        polar.activateResult = .failure(.unknownKey)
-        let gumroad = FakeGumroad()
-        gumroad.results["ABCD1234-EF567890-12345678-9ABCDEF0"] = .success(())
-        let m = await LicenseFixtures.manager(polar: polar, gumroad: gumroad)
-        try await m.addKey("ABCD1234-EF567890-12345678-9ABCDEF0")
-        XCTAssertEqual(m.keys, [StoredKey(provider: .gumroad, key: "ABCD1234-EF567890-12345678-9ABCDEF0",
-                                          activationId: nil, tier: .mixed, lastValidated: now)])
-    }
-
-    func testKeyNobodyKnowsIsReportedAsNotFound() async {
-        let polar = FakePolar()
-        polar.activateResult = .failure(.unknownKey)
-        let gumroad = FakeGumroad()
-        gumroad.results["TYPO"] = .failure(.rejected("That license does not exist for the provided product."))
-        let m = await LicenseFixtures.manager(polar: polar, gumroad: gumroad)
-        await assertThrows(.unknownKey) { try await m.addKey("TYPO") }
+        polar.activates(.success(PolarActivation(activationId: "act-sa", benefitId: LicenseFixtures.benefit(.safari))))
+        let f = await LicenseFixture.checked(nil, polar: polar)
+        await assertThrows(.notForFirefox) { try await f.license.activate("SAFARI-KEY") }
+        XCTAssertEqual(polar.deactivated, ["act-sa"])
+        XCTAssertNil(f.store().load())
     }
 
     func testActivationLimitStopsWithPolarsMessage() async {
         let polar = FakePolar()
-        polar.activateResult = .failure(.activationLimitReached("License key activation limit already reached"))
-        let gumroad = FakeGumroad()
-        let m = await LicenseFixtures.manager(polar: polar, gumroad: gumroad)
-        await assertThrows(.activationLimitReached("License key activation limit already reached")) {
-            try await m.addKey("FULL-KEY")
+        polar.activates(.failure(.activationLimitReached("License key activation limit already reached")))
+        let f = await LicenseFixture.checked(nil, polar: polar)
+        do {
+            try await f.license.activate("FULL-KEY")
+            XCTFail("activated past the limit")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, "License key activation limit already reached")
         }
-        XCTAssertTrue(gumroad.verifiedKeys.isEmpty)
-        XCTAssertTrue(m.keys.isEmpty)
+        XCTAssertNil(f.license.status().tier)
+    }
+
+    func testKeyNobodyKnowsIsReportedAsNotFound() async {
+        let polar = FakePolar()
+        polar.activates(.failure(.unknownKey))
+        let f = await LicenseFixture.checked(nil, polar: polar)
+        await assertThrows(.unknownKey) { try await f.license.activate("TYPO") }
+        await assertThrows(.unknownKey) { try await f.license.activate("   ") }
     }
 
     func testSameKeyTwiceUsesNoSecondActivation() async {
-        let key = LicenseFixtures.key(.safari)
+        let stored = key(.firefox)
+        let f = await LicenseFixture.checked(stored)
+        await assertThrows(.alreadyAdded) { try await f.license.activate(stored.key) }
+        XCTAssertTrue(f.polar.activatedLabels.isEmpty)
+    }
+
+    func testANewKeyReplacesTheOldOneAndFreesItsActivation() async throws {
+        let old = key(.firefox)
         let polar = FakePolar()
-        let m = await LicenseFixtures.manager(keys: [key], polar: polar)
-        await assertThrows(.alreadyAdded) { try await m.addKey(key.key) }
-        XCTAssertTrue(polar.activatedLabels.isEmpty)
+        polar.activates(.success(PolarActivation(activationId: "act-mx", benefitId: LicenseFixtures.benefit(.mixed))))
+        let f = await LicenseFixture.checked(old, polar: polar)
+        try await f.license.activate("MIXED-KEY")
+        XCTAssertEqual(polar.deactivated, [old.activationId])
+        XCTAssertEqual(f.store().load()?.key, "MIXED-KEY")
+        XCTAssertNil(f.license.status().problem)
     }
 
     func testPastedKeyPastItsGraceIsCheckedAgain() async throws {
-        let stale = LicenseFixtures.key(.safari, validated: now.addingTimeInterval(-15 * day))
-        let polar = FakePolar()
-        let m = await LicenseFixtures.manager(keys: [stale], polar: polar)   // offline launch
-        XCTAssertEqual(m.entitlements, .none)
-        polar.validateResults[stale.key] = .success(LicenseFixtures.benefitIds[.safari]!)
-        try await m.addKey(stale.key)
-        var checked = stale
-        checked.lastValidated = now
-        XCTAssertEqual(m.keys, [checked])
-        XCTAssertEqual(m.entitlements, LicenseTier.safari.entitlements)
-        XCTAssertNil(m.problem)
-        XCTAssertTrue(polar.activatedLabels.isEmpty, "a check, not a second activation")
+        let stale = key(.firefox, validated: now - day * 15)
+        let f = await LicenseFixture.checked(stale)
+        XCTAssertFalse(f.license.firefoxUnlimited())
+        f.polar.validates(stale.key, .success(LicenseFixtures.benefit(.firefox)))
+        try await f.license.activate(stale.key)
+        XCTAssertEqual(f.store().load()?.lastValidated, now)
+        XCTAssertTrue(f.license.firefoxUnlimited())
+        XCTAssertNil(f.license.status().problem)
+        XCTAssertTrue(f.polar.activatedLabels.isEmpty, "a check, not a second activation")
     }
 
-    func testPastedKeyPastItsGraceIsDroppedWhenTheStoreSaysNo() async {
-        let stale = LicenseFixtures.key(.safari, validated: now.addingTimeInterval(-15 * day))
-        let polar = FakePolar()
-        let m = await LicenseFixtures.manager(keys: [stale], polar: polar)
-        polar.validateResults[stale.key] = .failure(.rejected("License key is no longer active."))
-        await assertThrows(.rejected("License key is no longer active.")) { try await m.addKey(stale.key) }
-        XCTAssertTrue(m.keys.isEmpty)
+    func testPastedKeyPastItsGraceIsDroppedWhenPolarSaysNo() async {
+        let stale = key(.firefox, validated: now - day * 15)
+        let f = await LicenseFixture.checked(stale)
+        f.polar.validates(stale.key, .failure(.rejected("License key is no longer active.")))
+        await assertThrows(.rejected("License key is no longer active.")) { try await f.license.activate(stale.key) }
+        XCTAssertNil(f.store().load())
+        XCTAssertNil(f.license.status().tier)
     }
 
     func testPastedKeyPastItsGraceStaysWhenStillOffline() async {
-        let stale = LicenseFixtures.key(.safari, validated: now.addingTimeInterval(-15 * day))
-        let m = await LicenseFixtures.manager(keys: [stale])
-        await assertThrows(.unreachable) { try await m.addKey(stale.key) }
-        XCTAssertEqual(m.keys, [stale])
+        let stale = key(.firefox, validated: now - day * 15)
+        let f = await LicenseFixture.checked(stale)
+        await assertThrows(.unreachable) { try await f.license.activate(stale.key) }
+        XCTAssertEqual(f.store().load(), stale)
     }
 
-    func testRemovingAKeyOfflineDropsItAndSaysTheActivationWasntFreed() async {
-        let key = LicenseFixtures.key(.safari)
+    func testRemovingTheKeyOfflineDropsItAndSaysTheActivationWasntFreed() async {
+        let stored = key(.firefox)
         let polar = FakePolar()
-        polar.deactivateResult = .failure(.unreachable)
-        let m = await LicenseFixtures.manager(keys: [key], polar: polar)
-        await m.removeKey(key)
-        XCTAssertEqual(polar.deactivatedActivationIds, [key.activationId!])
-        XCTAssertTrue(m.keys.isEmpty)
-        XCTAssertEqual(m.entitlements, .none)
-        XCTAssertEqual(m.problem, LicenseManager.activationNotFreed)
+        polar.deactivates(.failure(.unreachable))
+        let f = await LicenseFixture.checked(stored, polar: polar)
+        await f.license.deactivate()
+        XCTAssertEqual(polar.deactivated, [stored.activationId])
+        let status = f.license.status()
+        XCTAssertNil(status.tier)
+        XCTAssertFalse(status.firefoxUnlimited)
+        XCTAssertEqual(status.problem, activationNotFreed)
+        XCTAssertNil(f.store().load())
     }
 
     func testRemovingTheStaleKeyClearsItsProblem() async {
-        let stale = LicenseFixtures.key(.safari, validated: now.addingTimeInterval(-15 * day))
-        let m = await LicenseFixtures.manager(keys: [stale])
-        XCTAssertNotNil(m.problem)
-        await m.removeKey(stale)
-        XCTAssertNil(m.problem)
+        let f = await LicenseFixture.checked(key(.firefox, validated: now - day * 15))
+        XCTAssertNotNil(f.license.status().problem)
+        await f.license.deactivate()
+        XCTAssertNil(f.license.status().problem)
     }
 
-    func testRemovingAnotherKeyKeepsTheStaleKeysProblem() async {
-        let stale = LicenseFixtures.key(.safari, validated: now.addingTimeInterval(-15 * day))
-        let other = LicenseFixtures.key(.firefox)
-        let m = await LicenseFixtures.manager(keys: [stale, other])
-        let problem = m.problem
-        XCTAssertNotNil(problem)
-        await m.removeKey(other)
-        XCTAssertEqual(m.problem, problem)
+    func testCheckoutCarriesTheUsageCounts() throws {
+        let link = URL(string: "https://buy.polar.sh/polar_cl_test")!
+        let usage = CheckoutUsage(freeUsed: 2, installed: 5, days: 9)
+        var url = trackedCheckoutURL(link: link, source: .paywall, usage: usage, appVersion: "1.0.0").absoluteString
+        XCTAssertTrue(url.hasPrefix(link.absoluteString))
+        XCTAssertTrue(url.contains("utm_source=app"))
+        XCTAssertTrue(url.contains("utm_medium=paywall"))
+        XCTAssertTrue(url.contains("utm_content=conversions-2_installed-5_days-9"))
+        XCTAssertTrue(url.contains("utm_term=app-1.0.0_macOS"))
+        var clockSkew = usage
+        clockSkew.days = -1
+        url = trackedCheckoutURL(link: link, source: .settings, usage: clockSkew, appVersion: "1.0.0").absoluteString
+        XCTAssertTrue(url.contains("utm_medium=settings"))
+        XCTAssertTrue(url.contains("days-0"))
     }
 
-    func testRemovingAGumroadKeyCallsNoServer() async {
-        let key = LicenseFixtures.key(.mixed, provider: .gumroad)
-        let polar = FakePolar()
-        let m = await LicenseFixtures.manager(keys: [key], polar: polar)
-        await m.removeKey(key)
-        XCTAssertTrue(polar.deactivatedActivationIds.isEmpty)
-        XCTAssertEqual(m.entitlements, .none)
+    func testTheManagersCheckoutCountsItsFreeConversions() async throws {
+        let f = await LicenseFixture.checked(nil)
+        f.license.spendFreeConversion()
+        let url = try XCTUnwrap(f.license.checkoutURL(tier: .firefox, source: .paywall, installed: 3)).absoluteString
+        XCTAssertTrue(url.contains("utm_content=conversions-1_installed-3_days-0"), url)
+    }
+
+    func testFreeQuotaIsTwoConversions() async {
+        let f = await LicenseFixture.checked(nil)
+        XCTAssertEqual(f.license.status().freeLeft, 2)
+        XCTAssertEqual(f.license.status().freeQuota, 2)
+        f.license.spendFreeConversion()
+        XCTAssertEqual(f.license.status().freeLeft, 1)
+        XCTAssertTrue(f.license.canConvert())
+        f.license.spendFreeConversion()
+        XCTAssertFalse(f.license.canConvert())
+        XCTAssertEqual(f.license.status().freeLeft, 0)
+    }
+
+    func testAFirefoxKeyConvertsWithoutSpending() async {
+        let f = await LicenseFixture.checked(key(.firefox))
+        f.license.spendFreeConversion()
+        f.license.spendFreeConversion()
+        f.license.spendFreeConversion()
+        XCTAssertEqual(f.license.freeConversionsUsed(), 0, "an unlimited browser spends nothing")
+        XCTAssertTrue(f.license.canConvert())
+    }
+
+    func testASafariKeyLeavesFirefoxOnTheFreePlan() async {
+        let f = await LicenseFixture.checked(key(.safari))
+        f.license.spendFreeConversion()
+        f.license.spendFreeConversion()
+        XCTAssertFalse(f.license.canConvert())
+        XCTAssertEqual(removalDate(unlimited: f.license.firefoxUnlimited(), now: now), now + day * 7)
+    }
+
+    func testAStaleKeyPastItsGraceFallsBackToTheQuota() async {
+        let f = await LicenseFixture.checked(key(.mixed, validated: now - day * 15))
+        f.license.spendFreeConversion()
+        f.license.spendFreeConversion()
+        XCTAssertFalse(f.license.canConvert())
+    }
+
+    func testSummarySaysWhetherFirefoxIsUnlimited() {
+        XCTAssertEqual(summary(firefoxUnlimited: true, freeLeft: 2, quota: 2), "Firefox is unlimited on this computer.")
+        XCTAssertEqual(summary(firefoxUnlimited: false, freeLeft: 1, quota: 2),
+                       "1 of 2 free conversions left. On the free plan, Lavaduct removes what you convert after 7 days.")
+    }
+
+    func testBadgeAndPaywallTitleFollowWhatIsLeft() {
+        XCTAssertEqual(freeBadge(2), "2 free conversions left")
+        XCTAssertEqual(freeBadge(1), "1 free conversion left")
+        XCTAssertEqual(freeBadge(0), "No free conversions left. Activate a license to keep going.")
+        XCTAssertEqual(paywallTitle(freeLeft: 0, quota: 2), "You've used your 2 free conversions")
+        XCTAssertEqual(paywallTitle(freeLeft: 1, quota: 2), "Choose a license")
+    }
+
+    func testAFirefoxLicenseHidesTheBadge() async {
+        var f = await LicenseFixture.checked(key(.mixed))
+        XCTAssertNil(f.license.status().freeBadge)
+        f = await LicenseFixture.checked(nil)
+        XCTAssertEqual(f.license.status().freeBadge, "2 free conversions left")
+    }
+
+    func testComputerNameIsNeverEmpty() {
+        XCTAssertFalse(computerName().isEmpty)
     }
 }

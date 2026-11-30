@@ -1,102 +1,168 @@
 import Foundation
 import Security
 
-/// The license keys on this Mac, kept as a JSON list in licenses.json.
-///
-/// Stored in a plain file under Application Support, NOT the Keychain. The
-/// Keychain binds an item to the build's code signature, so every re-signed
-/// release/auto-update triggered a login-password prompt; the
-/// `keychain-access-groups` entitlement that would fix that is restricted to
-/// provisioning-profile builds (a plain Developer ID app can't claim it — it
-/// fails to launch). A license key isn't a secret worth that friction, so a
-/// file it is. File over Keychain — the key is a purchase receipt, not a
-/// password.
-///
-/// 1.4.0 and earlier kept a single Gumroad key in `license` next to it, with
-/// its last good check in the `license-last-valid` default. Both are only
-/// read, for the migration, so an older Viaduct opened on the same Mac still
-/// finds its key.
-struct LicenseStore {
-    let file: URL
-    let legacyFile: URL
-    let defaults: UserDefaults
-    let legacyKeychainKey: () -> String?
+/// Where the key itself lives.
+protocol SecretStore: Sendable {
+    func get() throws -> String?
+    func set(_ key: String) throws
+    func delete() throws
+}
 
-    init(file: URL, legacyFile: URL? = nil, defaults: UserDefaults, legacyKeychainKey: @escaping () -> String?) {
-        self.file = file
-        self.legacyFile = legacyFile ?? file.deletingLastPathComponent().appendingPathComponent("license")
-        self.defaults = defaults
-        self.legacyKeychainKey = legacyKeychainKey
+struct KeychainError: Error, Equatable {
+    let status: OSStatus
+}
+
+/// The login Keychain: a generic password under the app's service, account
+/// "license-key".
+struct KeychainSecret: SecretStore {
+    static let liveService = "com.wodiom.lavaduct.license"
+
+    let service: String
+    let account: String
+
+    init(service: String = KeychainSecret.liveService, account: String = "license-key") {
+        self.service = service
+        self.account = account
     }
 
-    /// ~/Library/Application Support/Viaduct. Its creation date doubles as the
-    /// install date: the CLI is installed there on first launch.
-    static let supportDir: URL =
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Viaduct", isDirectory: true)
-
-    static let live = LicenseStore(file: supportDir.appendingPathComponent("licenses.json"),
-                                   legacyFile: supportDir.appendingPathComponent("license"),
-                                   defaults: .standard,
-                                   legacyKeychainKey: Keychain.readLegacyLicense)
-
-    /// The saved keys, or the old single key when nothing has been saved yet.
-    /// Never writes: the migration finishes on the first save.
-    func load() -> [StoredKey] {
-        if FileManager.default.fileExists(atPath: file.path) {
-            // A list we can't read stays on disk untouched rather than being
-            // treated as no keys and replaced by the old one.
-            guard let data = try? Data(contentsOf: file) else { return [] }
-            return (try? JSONDecoder().decode([StoredKey].self, from: data)) ?? []
-        }
-        var key = (try? String(contentsOf: legacyFile, encoding: .utf8))?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if key.isEmpty { key = legacyKeychainKey() ?? "" }
-        guard !key.isEmpty else { return [] }
-        return [StoredKey(provider: .gumroad, key: key, activationId: nil, tier: .mixed,
-                          lastValidated: Date(timeIntervalSince1970: defaults.double(forKey: "license-last-valid")))]
+    private var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: service,
+         kSecAttrAccount as String: account]
     }
 
-    /// Writes the list, empty or not, so a removed key doesn't come back from
-    /// the old file. An existing list that can't be read is moved aside first,
-    /// and when that fails nothing is written, so it's never overwritten.
-    func save(_ keys: [StoredKey]) {
-        let fm = FileManager.default
-        try? fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if fm.fileExists(atPath: file.path),
-           (try? Data(contentsOf: file)).flatMap({ try? JSONDecoder().decode([StoredKey].self, from: $0) }) == nil {
-            let aside = file.deletingLastPathComponent()
-                .appendingPathComponent("\(file.lastPathComponent).unreadable-\(Int(Date().timeIntervalSince1970))")
-            guard (try? fm.moveItem(at: file, to: aside)) != nil else { return }
-        }
-        guard let data = try? JSONEncoder().encode(keys) else { return }
-        try? data.write(to: file, options: .atomic)
+    func get() throws -> String? {
+        var q = query
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: AnyObject?
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = out as? Data else { throw KeychainError(status: status) }
+        return String(data: data, encoding: .utf8)
+    }
+
+    func set(_ key: String) throws {
+        let data = Data(key.utf8)
+        let update = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if update == errSecSuccess { return }
+        guard update == errSecItemNotFound else { throw KeychainError(status: update) }
+        var add = query
+        add[kSecValueData as String] = data
+        let status = SecItemAdd(add as CFDictionary, nil)
+        guard status == errSecSuccess else { throw KeychainError(status: status) }
+    }
+
+    func delete() throws {
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainError(status: status) }
     }
 }
 
-// MARK: - Legacy Keychain migration (read-only, one-time)
+/// The license key on this computer: the key itself in the Keychain, and
+/// what it unlocks in license.json next to the app's settings.
+///
+/// The key is only written to license.json when the Keychain refused it: the
+/// key is a purchase receipt, not a password, so a Keychain that won't take
+/// it mustn't cost a paying user their key.
+struct LicenseStore: Sendable {
+    let file: URL
+    let secrets: SecretStore
 
-enum Keychain {
-    /// Read a license key an older (Keychain-backed) build may have stored, so a
-    /// paying user isn't logged out by the switch to file storage. Read-only:
-    /// nothing new is ever written to the Keychain. Checks both service names
-    /// ever used. Returns nil (no prompt) when no such item exists — the case
-    /// for essentially everyone.
-    static func readLegacyLicense() -> String? {
-        for service in ["com.magicelk235.viaduct.license", "com.viaduct.app.license"] {
-            let q: [String: Any] = [
-                kSecClass as String: kSecClassGenericPassword,
-                kSecAttrService as String: service,
-                kSecAttrAccount as String: "license-key",
-                kSecReturnData as String: true,
-                kSecMatchLimit as String: kSecMatchLimitOne,
-            ]
-            var out: AnyObject?
-            if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess,
-               let data = out as? Data, let key = String(data: data, encoding: .utf8) {
-                return key
-            }
+    init(file: URL, secrets: SecretStore) {
+        self.file = file
+        self.secrets = secrets
+    }
+
+    private struct LicenseFile: Codable {
+        var tier: LicenseTier
+        var activationId: String
+        var lastValidated: Date
+        var key: String?
+    }
+
+    /// The saved key, or nil. Never writes. A file that can't be read is
+    /// left on disk untouched rather than treated as no key and replaced.
+    func load() -> StoredKey? {
+        guard let data = try? Data(contentsOf: file),
+              let record = try? Self.decoder.decode(LicenseFile.self, from: data)
+        else { return nil }
+        let key: String
+        if let inFile = record.key {
+            key = inFile
+        } else {
+            guard let inKeychain = (try? secrets.get()) ?? nil else { return nil }
+            key = inKeychain
         }
-        return nil
+        return StoredKey(key: key, activationId: record.activationId, tier: record.tier,
+                         lastValidated: record.lastValidated)
+    }
+
+    /// Writes the key, or forgets it with nil. An existing file that can't be
+    /// read is moved aside first, and when that fails nothing is written, so
+    /// it's never overwritten.
+    func save(_ key: StoredKey?) {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if fm.fileExists(atPath: file.path), !isReadable(), !moveAside() { return }
+        guard let stored = key else {
+            try? secrets.delete()
+            try? fm.removeItem(at: file)
+            return
+        }
+        let inKeychain = (try? secrets.set(stored.key)) != nil
+        let record = LicenseFile(tier: stored.tier, activationId: stored.activationId,
+                                 lastValidated: stored.lastValidated, key: inKeychain ? nil : stored.key)
+        if let data = try? Self.encoder.encode(record) {
+            Self.writeAtomically(file, data)
+        }
+    }
+
+    private func isReadable() -> Bool {
+        guard let data = try? Data(contentsOf: file) else { return false }
+        return (try? Self.decoder.decode(LicenseFile.self, from: data)) != nil
+    }
+
+    private func moveAside() -> Bool {
+        let aside = file.deletingLastPathComponent()
+            .appendingPathComponent("\(file.lastPathComponent).unreadable-\(Int(Date().timeIntervalSince1970))")
+        if FileManager.default.fileExists(atPath: aside.path) { return false }
+        return (try? FileManager.default.moveItem(at: file, to: aside)) != nil
+    }
+
+    // Dates as RFC 3339 text, like the Tauri app's license.json, with
+    // fractional seconds so a check's time survives the round trip.
+    private static let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            var container = encoder.singleValueContainer()
+            try container.encode(fractionalFormatter().string(from: date))
+        }
+        return encoder
+    }()
+
+    private static let decoder: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let text = try container.decode(String.self)
+            if let date = fractionalFormatter().date(from: text) ?? ISO8601DateFormatter().date(from: text) {
+                return date
+            }
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Not an RFC 3339 date: \(text)")
+        }
+        return decoder
+    }()
+
+    private static func fractionalFormatter() -> ISO8601DateFormatter {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }
+
+    /// Writes through a temporary file, so a crash never leaves half a file.
+    static func writeAtomically(_ url: URL, _ data: Data) {
+        try? data.write(to: url, options: .atomic)
     }
 }
