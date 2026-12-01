@@ -142,7 +142,6 @@ struct ActivationSheet: View {
                             owned: owned(info.tier)) { model.buy(info.tier, from: .paywall) }
                 }
             }
-            caption(Copy.haveKey)
             TextField(Copy.keyPlaceholder, text: $entry.text)
                 .textFieldStyle(.glass(invalid: entry.error != nil))
                 .disabled(entry.adding)

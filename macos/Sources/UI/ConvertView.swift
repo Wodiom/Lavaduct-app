@@ -11,7 +11,6 @@ struct ConvertView: View {
     @State private var pasteMonitor: Any?
 
     private var state: ConversionState { model.conversion }
-    private var needsDiskAccess: Bool { model.setup?.needsDiskAccess == true }
     private var noFirefox: Bool { model.setup.map { $0.installs.isEmpty } ?? false }
 
     var body: some View {
@@ -212,10 +211,7 @@ struct ConvertView: View {
     private var cta: some View {
         switch state.phase {
         case .idle:
-            if needsDiskAccess {
-                // Without it neither a new conversion nor the add-ons kept reach Firefox.
-                wide("Open Full Disk Access") { NSWorkspace.shared.open(Copy.fullDiskAccessURL) }
-            } else if state.source == nil {
+            if state.source == nil {
                 Button("Choose extension") { model.pick() }
                     .buttonStyle(.raycastPrimary)
                     .disabled(state.preparing)
@@ -254,10 +250,7 @@ struct ConvertView: View {
 
     @ViewBuilder
     private var notes: some View {
-        if state.phase == .idle && needsDiskAccess {
-            caption(Copy.diskAccessNote).fixedSize(horizontal: false, vertical: true)
-        }
-        if state.calm && !needsDiskAccess, let badge = license.freeBadge {
+        if state.calm, let badge = license.freeBadge {
             Text(badge)
                 .tracked()
                 .font(Theme.Font.caption())

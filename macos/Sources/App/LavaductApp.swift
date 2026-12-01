@@ -52,7 +52,7 @@ struct LavaductApp: App {
     var body: some Scene {
         // One main window; no ⌘N duplicates.
         Window("Lavaduct", id: "main") {
-            ConvertView(model: .shared)
+            RootView(model: .shared, flow: AppModel.shared.flow)
                 .tint(Theme.Colors.primary)
         }
         .windowResizability(.contentMinSize)
@@ -64,6 +64,20 @@ struct LavaductApp: App {
                     .keyboardShortcut(",", modifiers: .command)
             }
             CommandGroup(replacing: .newItem) {}
+        }
+    }
+}
+
+/// Routes the main window between first-launch setup and the Convert window.
+struct RootView: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var flow: SetupFlow
+
+    var body: some View {
+        if flow.isActive {
+            SetupView(model: model, flow: flow)
+        } else {
+            ConvertView(model: model)
         }
     }
 }

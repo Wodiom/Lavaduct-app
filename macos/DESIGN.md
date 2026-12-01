@@ -124,7 +124,7 @@ layout:
   convert-window: >
     min 540×600. Centered column, maxWidth 440, gear button top right (opens
     Settings). Brand lockup → drop card (230pt, 300pt while converting) → one
-    CTA that changes with the phase → caption notes (Full Disk Access note,
+    CTA that changes with the phase → caption notes (
     free-conversions badge in mute or ember when none are left, the free
     plan's removal banner in ember that opens the paywall) → Recently
     converted (up to 5 rows, soonest removal first) while calm.
@@ -139,7 +139,16 @@ layout:
     Extensions: Chrome Web Store (Add to Firefox button row, weekly-update
     switch, unlock line) · Firefox (install and profile popups) · Converted
     extensions.
-  paywall: "sheet, 460 wide: key glyph → title → one line → Firefox and Mixed tier rows → \"Bought one already?\" → key field → error with Manage Activations → Activate → Not Now."
+  paywall: "sheet, 460 wide: key glyph → title → one line → Firefox and Mixed tier rows → key field → error with Manage Activations → Activate → Not Now."
+  setup: >
+    Viaduct 1.5's first-launch setup, Firefox path, in place of the Convert
+    window: "Set up Lavaduct" → one glass card of step rows (32pt glyph tile,
+    title, explanation on the open row, green check when done; Install
+    Firefox · Let Lavaduct read Firefox · Add to Firefox button · Activate a
+    license with its key field) → the open step's wide primary → Later, except
+    on Full Disk Access. Ends on the welcome screen: the arch mark with its
+    glow → "Welcome to Lavaduct" → the ways in → Start using Lavaduct. Comes
+    back open on Full Disk Access whenever macOS takes the access away.
   addon-sheet: "sheet, 340 wide: glowing tile, name, line \"… in/from Firefox\", profile chip, Open Firefox (primary), Update (tertiary), then Remove · Report a Problem · Close as ghosts."
   alerts: "native alerts for failures and Firefox restart questions: Not Now / Restart Firefox, or OK."
 

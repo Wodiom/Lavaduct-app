@@ -156,6 +156,7 @@ enum UITour {
     private static func walk() async throws {
         Updater.shared.showForTour(available: nil)
         let main = try await mainWindow()
+        try await setup(main)
         try await convertWindow(main)
         try await paywall(main)
         try await addonSheet(main)
@@ -185,18 +186,13 @@ enum UITour {
             data.reset(license: .free(1))
             model.showForTour(ConversionState(source: Sample.picked.fileSource), icon: Sample.picked.icon)
         }
-        try await showMain(main, "source-store", "A Chrome Web Store link pasted") {
+        try await showMain(main, "source-store", "A Chrome Web Store link pasted, with the listing's icon") {
             data.reset(license: .free(1))
-            model.showForTour(ConversionState(source: Sample.picked.storeSource))
+            model.showForTour(ConversionState(source: Sample.picked.storeSource), icon: Sample.picked.icon)
         }
         try await showMain(main, "no-firefox", "Source picked, Firefox not installed") {
             data.reset(license: .free(1))
             data.setup = Fixtures.setup(installs: [])
-            model.showForTour(ConversionState(source: Sample.picked.fileSource), icon: Sample.picked.icon)
-        }
-        try await showMain(main, "needs-disk-access", "Full Disk Access needed") {
-            data.reset(license: .free(1))
-            data.setup.needsDiskAccess = true
             model.showForTour(ConversionState(source: Sample.picked.fileSource), icon: Sample.picked.icon)
         }
         let running: [(String, String, ConvertSource, Stage?, Double, ConvertPhase)] = [
@@ -210,7 +206,7 @@ enum UITour {
             try await showMain(main, state, title, settle: 1500) {
                 data.reset(license: .free(1))
                 model.showForTour(ConversionState(phase: phase, source: source, stage: stage, fraction: fraction),
-                                  icon: source.fromStore ? nil : Sample.picked.icon)
+                                  icon: Sample.picked.icon)
             }
         }
         try await showMain(main, "done", "Installed in Firefox") {
@@ -240,6 +236,50 @@ enum UITour {
         try await showMain(main, "licensed", "Licensed: no badge, no removals") {
             data.reset(installed: Fixtures.installed(freePlan: false), license: .mixed)
         }
+    }
+
+    // MARK: - Setup
+
+    private static func setup(_ main: NSWindow) async throws {
+        try await setupStep(main, "firefox", "First launch: Install Firefox open") {
+            data.setup = Fixtures.setup(installs: [])
+            model.flow.showForTour(.firefox)
+        }
+        try await setupStep(main, "disk-access", "Full Disk Access open (no Later)") {
+            data.setup.needsDiskAccess = true
+            model.flow.showForTour(.diskAccess)
+        }
+        try await setupStep(main, "store-button", "Add to Firefox button open") {
+            model.flow.showForTour(.firefoxStoreButton)
+        }
+        try await setupStep(main, "license", "Activate a license open, key field focused") {
+            data.button = ButtonStatus(state: .on, arrivalNote: nil)
+            model.flow.showForTour(.license)
+        }
+        try await setupStep(main, "welcome", "Welcome screen") {
+            data.button = ButtonStatus(state: .on, arrivalNote: nil)
+            model.flow.showForTour(nil)
+        }
+        try await setupStep(main, "disk-access-again", "Came back: Full Disk Access went missing later", installed: true) {
+            // The recheck finds it missing and brings setup back by itself.
+            data.setup.needsDiskAccess = true
+        }
+    }
+
+    /// Setup over the main window in one state. A fresh install unless `installed`.
+    private static func setupStep(_ main: NSWindow, _ state: String, _ title: String, installed: Bool = false,
+                                  _ configure: () -> Void) async throws {
+        await baseline()
+        if installed {
+            data.reset(license: .free(1))
+        } else {
+            data.reset(installed: [], license: .free(2))
+        }
+        configure()
+        model.reload()
+        guard await waitUntil({ model.flow.isActive }) else { throw TourError("Setup/\(state) never showed up") }
+        await pause(800)
+        try await shoot("Setup", state, title, [main])
     }
 
     // MARK: - Sheets
@@ -446,6 +486,7 @@ enum UITour {
         model.dragging = false
         model.warning = nil
         model.showForTour(ConversionState())
+        model.flow.endForTour()
         for window in NSApp.windows { closeSheets(of: window) }
     }
 
@@ -566,6 +607,7 @@ final class TourBackend: AppBackend {
 
     func observeLicense(_ changed: @escaping (LicenseStatus) -> Void) { licenseChanged = changed }
     func launch(_ model: AppModel) {}
+    var setupDone = true
 
     func acceptStoreInstall(id: String, name: String?) {}
     func takeStoreRequest() -> InstallRequest? { nil }
@@ -575,12 +617,14 @@ final class TourBackend: AppBackend {
     func cancel() {}
     func logLines() -> [String] { log }
     func sourceIcon(path: String) async -> Data? { Sample.picked.icon.png }
+    func storeIcon(id: String) async -> Data? { Sample.picked.icon.png }
 
     func installed() async throws -> [InstalledAddon] { installedList }
     func removeAddon(_ id: String, restart: Bool) async throws { throw UserError(restartNotice) }
     func updateAddon(_ id: String) async throws { throw UserError(updateError ?? CoreText.storeUnreachable) }
 
     func firefoxSetup() async throws -> FirefoxSetup { setup }
+    func needsDiskAccess() async -> Bool { setup.needsDiskAccess }
     func setSettings(firefox: String??, profile: String??, autoUpdate: Bool?) throws {
         if let autoUpdate { setup.autoUpdate = autoUpdate }
         if case .some(let profile) = profile { setup.selectedProfile = profile }

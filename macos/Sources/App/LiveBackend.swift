@@ -12,6 +12,8 @@ protocol AppBackend: AnyObject {
     func observeLicense(_ changed: @escaping (LicenseStatus) -> Void)
     /// lib.rs's setup, once the app has finished launching.
     func launch(_ model: AppModel)
+    /// First-launch setup has been finished, or skipped for an existing user.
+    var setupDone: Bool { get set }
 
     func acceptStoreInstall(id: String, name: String?)
     func takeStoreRequest() -> InstallRequest?
@@ -21,12 +23,16 @@ protocol AppBackend: AnyObject {
     func cancel()
     func logLines() -> [String]
     func sourceIcon(path: String) async -> Data?
+    /// A store extension's icon from its listing, before it's downloaded.
+    func storeIcon(id: String) async -> Data?
 
     func installed() async throws -> [InstalledAddon]
     func removeAddon(_ id: String, restart: Bool) async throws
     func updateAddon(_ id: String) async throws
 
     func firefoxSetup() async throws -> FirefoxSetup
+    /// Whether macOS still keeps Firefox's profiles from Lavaduct.
+    func needsDiskAccess() async -> Bool
     func setSettings(firefox: String??, profile: String??, autoUpdate: Bool?) throws
 
     func agentStatus() async -> AgentStatus
@@ -163,6 +169,11 @@ final class LiveBackend: AppBackend {
         #endif
     }
 
+    var setupDone: Bool {
+        get { UserDefaults.standard.bool(forKey: "setupDone") }
+        set { UserDefaults.standard.set(newValue, forKey: "setupDone") }
+    }
+
     // MARK: Store requests
 
     func acceptStoreInstall(id: String, name: String?) {
@@ -187,6 +198,10 @@ final class LiveBackend: AppBackend {
         await Task.detached { imageIcon(inspect(URL(fileURLWithPath: path))?.icon) }.value
     }
 
+    func storeIcon(id: String) async -> Data? {
+        await Task.detached { await StoreIcon.fetch(id: id) }.value
+    }
+
     // MARK: Add-ons
 
     func installed() async throws -> [InstalledAddon] { try await core.installed() }
@@ -194,6 +209,10 @@ final class LiveBackend: AppBackend {
     func updateAddon(_ id: String) async throws { _ = try await core.updateAddon(id: id) }
 
     // MARK: Firefox
+
+    func needsDiskAccess() async -> Bool {
+        await Task.detached { DiskAccess.needed() }.value
+    }
 
     func firefoxSetup() async throws -> FirefoxSetup {
         let (installs, selected, profiles) = try await core.firefoxSetup()

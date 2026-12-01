@@ -64,8 +64,6 @@ enum Copy {
 
     static let firefoxDownloadURL = URL(string: "https://www.mozilla.org/firefox/new/")!
     static let fullDiskAccessURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
-    static let diskAccessNote =
-        "Lavaduct needs Full Disk Access to add extensions to Firefox. In Privacy & Security › Full Disk Access, add Lavaduct and turn it on, then come back."
 
     /// The profile picker's entry: the name, then the marks that set it apart.
     static func profileLabel(_ profile: FirefoxProfile) -> String {
@@ -145,7 +143,6 @@ enum Copy {
 
     static let activationMessage =
         "A license makes its browser unlimited and keeps what you convert there. You pay once, with no subscription."
-    static let haveKey = "Bought one already? Paste the key from your purchase email."
     static let keyPlaceholder = "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX"
 
     // MARK: Sources

@@ -85,6 +85,8 @@ final class AppModel: ObservableObject {
 
     let backend: AppBackend
     let appVersion = Updater.currentVersion
+    /// First-launch setup, and the way back to its disk access step.
+    private(set) lazy var flow = SetupFlow(model: self)
 
     @Published private(set) var conversion = ConversionState() {
         didSet {
@@ -107,6 +109,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var revision = 0
     /// The picked file's icon, read once per source.
     @Published private(set) var sourceIcon: (path: String, image: NSImage?)?
+    /// macOS keeps Firefox's profiles from Lavaduct. Nil until first checked;
+    /// true brings setup back on its Full Disk Access step.
+    @Published private(set) var needsDiskAccess: Bool?
 
     /// A cancelled or reset run must not land on whatever came after it.
     private var generation = 0
@@ -131,6 +136,7 @@ final class AppModel: ObservableObject {
         launched = true
         backend.launch(self)
         reload()
+        flow.startIfFreshInstall()
         prepareEngine()
         takeRequest()
     }
@@ -167,9 +173,27 @@ final class AppModel: ObservableObject {
     }
 
     func reloadSetup() {
-        Task {
-            if let fresh = try? await backend.firefoxSetup() { setup = fresh }
-        }
+        Task { await loadSetup() }
+    }
+
+    func loadSetup() async {
+        guard let fresh = try? await backend.firefoxSetup() else { return }
+        setup = fresh
+        diskAccessChecked(needed: fresh.needsDiskAccess)
+    }
+
+    /// Looks at Full Disk Access again. Once it's granted setup moves on and
+    /// Firefox's profiles load; the probe itself restarts an agent that
+    /// started without access.
+    func recheckDiskAccess() {
+        Task { diskAccessChecked(needed: await backend.needsDiskAccess()) }
+    }
+
+    private func diskAccessChecked(needed: Bool) {
+        let was = needsDiskAccess
+        needsDiskAccess = needed
+        if needed { flow.diskAccessMissing() }
+        if was == true && !needed { reloadSetup() }
     }
 
     /// The Settings pages load their statuses again.
@@ -304,13 +328,17 @@ final class AppModel: ObservableObject {
     /// The last run's log, for Copy log.
     func logLines() -> [String] { backend.logLines() }
 
+    /// The source's icon, off the main thread: a file's from its manifest, a
+    /// store link's from its listing. One that comes back after the source
+    /// changed is dropped.
     private func loadIcon(for source: ConvertSource) {
-        guard !source.fromStore else { return }
-        let path = source.value
+        let value = source.value
+        let id = source.fromStore ? Copy.storeLink(value)?.id : nil
+        if source.fromStore && id == nil { return }
         Task {
-            let data = await backend.sourceIcon(path: path)
-            guard conversion.source?.value == path else { return }
-            sourceIcon = (path, data.flatMap(NSImage.init(data:)))
+            let data = if let id { await backend.storeIcon(id: id) } else { await backend.sourceIcon(path: value) }
+            guard conversion.source?.value == value else { return }
+            sourceIcon = (value, data.flatMap(NSImage.init(data:)))
         }
     }
 
