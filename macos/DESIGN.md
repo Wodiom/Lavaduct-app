@@ -151,6 +151,16 @@ layout:
     glow → "Welcome to Lavaduct" → the ways in → Start using Lavaduct. Comes
     back open on Full Disk Access whenever macOS takes the access away.
   addon-sheet: "sheet, 340 wide: glowing tile, name, line \"… in/from Firefox\", profile chip, Open Firefox (primary), Update (tertiary), then Remove · Report a Problem · Close as ghosts."
+  report-sheet: >
+    Viaduct's Report a Problem sheet, 420 wide, opened by Report this issue,
+    the add-on sheet's Report a Problem (over it) and Settings → Support →
+    Report a Bug: title → "What happened?" box (glass, 110pt) → Email field
+    (red edge and line when it doesn't look like one) → "Details Lavaduct
+    adds" disclosure with the preview in mono → the relay's message in red,
+    plus Open on GitHub Instead (tertiary) when nothing answered → Cancel
+    (ghost) and Send (primary, gray until the form can go; "Sending…" with a
+    spinner). Sent: green check, "Report sent", a line about email when one
+    was given, Done. No footer disclaimer, no issue link.
   alerts: "native alerts for failures and Firefox restart questions: Not Now / Restart Firefox, or OK."
 
 dont:

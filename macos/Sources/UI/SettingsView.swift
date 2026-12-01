@@ -193,6 +193,7 @@ private struct GeneralPage: View {
     @ObservedObject var model: AppModel
     @State private var engine: EngineStatus?
     @State private var agent: AgentStatus?
+    @State private var report: ProblemReport?
 
     var body: some View {
         AppUpdateCard()
@@ -201,8 +202,12 @@ private struct GeneralPage: View {
             AgentCard(model: model, agent: agent) { Task { agent = await model.agentStatus() } }
         }
         SettingsSection(title: "Support", symbol: "ladybug") {
-            Button("Report a Bug") { reportBug() }
+            Button("Report a Bug") { openReport() }
                 .buttonStyle(.raycastTertiary)
+        }
+        .onTourCue("support.report") { openReport() }
+        .sheet(item: $report) { report in
+            ReportSheet(model: model, report: report) { self.report = nil }
         }
         .task {
             async let engineStatus = model.engineStatus()
@@ -212,13 +217,10 @@ private struct GeneralPage: View {
         }
     }
 
-    private func reportBug() {
-        let firefoxVersion = model.setup?.current?.version
-        let lastError = agent?.lastError
-        let engineVersion = engine?.installed
-        var context = model.reportContext(firefoxVersion: firefoxVersion)
-        if let engineVersion { context.engineVersion = engineVersion }
-        NSWorkspace.shared.open(IssueReport.bug(context: context, lastError: lastError))
+    private func openReport() {
+        var context = model.reportContext(firefoxVersion: model.setup?.current?.version)
+        if let engineVersion = engine?.installed { context.engineVersion = engineVersion }
+        report = .general(context: context, lastError: agent?.lastError, log: model.logLines())
     }
 }
 

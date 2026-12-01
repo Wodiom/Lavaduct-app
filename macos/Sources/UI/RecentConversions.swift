@@ -136,6 +136,7 @@ struct AddonSheet: View {
     let addon: InstalledAddon
     let dismiss: () -> Void
     @StateObject private var actions: AddonActions
+    @State private var report: ProblemReport?
 
     init(model: AppModel, addon: InstalledAddon, dismiss: @escaping () -> Void) {
         self.model = model
@@ -200,7 +201,7 @@ struct AddonSheet: View {
                     Button(busy == .removing ? "Removing…" : "Remove") { remove() }
                         .buttonStyle(.raycastGhost)
                         .disabled(busy != nil)
-                    Button("Report a Problem") { report() }
+                    Button("Report a Problem") { openReport() }
                         .buttonStyle(.raycastGhost)
                         .help("It installed but doesn't work right in Firefox")
                     Spacer()
@@ -218,6 +219,10 @@ struct AddonSheet: View {
         .failureAlert($actions.failure) { remove($0, restart: true) }
         .onTourCue("addon.remove") { remove() }
         .onTourCue("addon.update") { Task { await actions.update(addon) } }
+        .onTourCue("addon.report") { openReport() }
+        .sheet(item: $report) { report in
+            ReportSheet(model: model, report: report) { self.report = nil }
+        }
     }
 
     private func remove(_ target: InstalledAddon? = nil, restart: Bool = false) {
@@ -226,10 +231,8 @@ struct AddonSheet: View {
         }
     }
 
-    private func report() {
-        let name = addon.name, version = addon.version, firefoxVersion = firefox?.version
-        let context = model.reportContext(firefoxVersion: firefoxVersion)
-        NSWorkspace.shared.open(IssueReport.convertedButBroken(name: name, version: version, context: context))
+    private func openReport() {
+        report = .convertedButBroken(addon: addon, context: model.reportContext(firefoxVersion: firefox?.version))
     }
 }
 

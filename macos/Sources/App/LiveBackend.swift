@@ -50,6 +50,9 @@ protocol AppBackend: AnyObject {
     func installButton() async throws -> ButtonStatus
     func removeButton(restart: Bool) async throws -> ButtonStatus
     func openStore() async throws
+
+    /// Files a problem report through the relay.
+    func sendReport(_ payload: ProblemReport.Payload) async throws
 }
 
 /// The core's link to the app: progress, notifications and the license.
@@ -286,6 +289,12 @@ final class LiveBackend: AppBackend {
         let (_, firefox, _) = try await core.firefoxSetup()
         guard let firefox else { throw UserError(CoreText.noFirefox) }
         try openInFirefox(binary: firefox, url: StoreButtonText.storeURL)
+    }
+
+    // MARK: Reports
+
+    func sendReport(_ payload: ProblemReport.Payload) async throws {
+        try await ReportClient().send(payload)
     }
 
     nonisolated static func notify(title: String, body: String) {

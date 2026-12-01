@@ -17,6 +17,25 @@ xcodebuild test -project Lavaduct.xcodeproj -scheme Lavaduct -destination 'platf
 ./release.sh            # notarized DMG and Sparkle appcast
 ```
 
+### Problem reports on the Mac
+
+Report this issue (a failed conversion), Report a Problem (an add-on's sheet)
+and Settings → Support → Report a Bug open the same sheet: a box for what
+happened, an email field, and the details Lavaduct adds. Send posts it to the
+Wodiom report relay at `https://report.wodiom.com/`
+([wodiom-report-relay](https://github.com/Wodiom/report-relay)), which files it
+in the private `Wodiom/reports` repo. Nothing is public; the email goes into
+that private issue and nowhere else.
+
+A report carries the app and macOS versions, the Firefox and engine versions,
+the extension's name (plus its store link, version or add-on ID where there is
+one), what Lavaduct said, the agent's last error for a bug report, and the end
+of the conversion log. The log's home folder becomes `~`. No license key, Mac
+name or file paths go out beyond what the log already shows, and the user sees
+all of it under "Details Lavaduct adds" before sending. When the relay doesn't
+answer, the sheet offers the old prefilled GitHub issue instead
+(`IssueReport.swift`). A Debug build sends to `LAVADUCT_REPORT_URL` when it's set.
+
 ## Development
 
 Needs Node 22 or later and a Rust toolchain. On Linux, also install Tauri's

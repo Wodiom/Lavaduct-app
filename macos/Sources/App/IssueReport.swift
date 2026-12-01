@@ -9,7 +9,7 @@ struct ReportContext: Equatable {
 }
 
 /// Prefilled GitHub issues: the form, its title and the fields Lavaduct
-/// already knows, so the reporter only adds a sentence.
+/// already knows. The report sheet opens one when the relay can't be reached.
 enum IssueReport {
     static let repo = "https://github.com/Wodiom/Lavaduct-app/issues/new"
 
@@ -27,17 +27,20 @@ enum IssueReport {
     }
 
     /// An add-on that installed but doesn't work (the add-on sheet's Report a Problem).
-    static func convertedButBroken(name: String, version: String?, context: ReportContext) -> URL {
-        issueURL(template: "converted-but-broken.yml", title: "\(name) doesn't work in Firefox", fields: [
+    static func convertedButBroken(name: String, version: String?, context: ReportContext, description: String = "") -> URL {
+        var fields = [
             "extension": version.map { "\(name) \($0)" } ?? name,
             "firefox-version": "Firefox \(context.firefoxVersion ?? "?"), \(context.os)",
             "steps": "1. Converted it with the Lavaduct app \(context.appVersion) (lavaduct \(context.engineVersion ?? "?"))\n2. Opened it in Firefox\n3. ",
-        ])
+        ]
+        if !description.isEmpty { fields["actual"] = description }
+        return issueURL(template: "converted-but-broken.yml", title: "\(name) doesn't work in Firefox", fields: fields)
     }
 
     /// Settings → Support → Report a Bug.
-    static func bug(context: ReportContext, lastError: String?) -> URL {
-        var body = "**What happened:**\n\n**What I expected:**\n\n---\nLavaduct app \(context.appVersion) · lavaduct \(context.engineVersion ?? "?")\n\(context.os)"
+    static func bug(context: ReportContext, lastError: String?, description: String = "") -> URL {
+        let happened = description.isEmpty ? "" : description + "\n"
+        var body = "**What happened:**\n\(happened)\n**What I expected:**\n\n---\nLavaduct app \(context.appVersion) · lavaduct \(context.engineVersion ?? "?")\n\(context.os)"
         if let lastError { body += "\n**Last error:** \(lastError)" }
         return URL(string: "\(repo)?\(formEncode([("title", "Bug: "), ("body", body)]))")!
     }

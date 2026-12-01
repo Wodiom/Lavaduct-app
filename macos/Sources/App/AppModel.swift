@@ -467,6 +467,10 @@ final class AppModel: ObservableObject {
                       firefoxVersion: firefoxVersion, os: IssueReport.os)
     }
 
+    func sendReport(_ report: ProblemReport, description: String, email: String) async throws {
+        try await backend.sendReport(report.payload(description: description, email: email))
+    }
+
     // MARK: Debug UI tour
 
     #if DEBUG

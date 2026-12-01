@@ -9,6 +9,7 @@ struct ConvertView: View {
     @Environment(\.openWindow) private var openWindow
 
     @State private var pasteMonitor: Any?
+    @State private var report: ProblemReport?
 
     private var state: ConversionState { model.conversion }
     private var noFirefox: Bool { model.setup.map { $0.installs.isEmpty } ?? false }
@@ -37,6 +38,10 @@ struct ConvertView: View {
                     .padding(Theme.Space.xl)
                 }
                 .scrollIndicators(.automatic)
+            }
+            // Its own view, so it doesn't share one with the paywall's sheet.
+            .sheet(item: $report) { report in
+                ReportSheet(model: model, report: report) { self.report = nil }
             }
 
             Button {
@@ -76,6 +81,7 @@ struct ConvertView: View {
         .sheet(isPresented: $model.paywall) {
             ActivationSheet(model: model) { model.paywall = false }
         }
+        .onTourCue("convert.report") { openReport() }
     }
 
     // MARK: Card
@@ -234,7 +240,7 @@ struct ConvertView: View {
         case .failed:
             VStack(spacing: Theme.Space.sm) {
                 wide("Try again") { model.reset() }
-                Button { report() } label: { Text("Report this issue").frame(maxWidth: .infinity) }
+                Button { openReport() } label: { Text("Report this issue").frame(maxWidth: .infinity) }
                     .buttonStyle(.raycastTertiary)
             }
         case .converting, .finishing:
@@ -276,12 +282,10 @@ struct ConvertView: View {
         }
     }
 
-    private func report() {
-        let name = state.source?.name ?? "Extension"
-        let summary = state.error
+    private func openReport() {
         let version = model.setup.flatMap { setup in setup.installs.first { $0.path == setup.selected }?.version }
-        let context = model.reportContext(firefoxVersion: version)
-        NSWorkspace.shared.open(IssueReport.conversionFailure(name: name, summary: summary, context: context))
+        report = .conversionFailure(source: state.source, summary: state.error, log: model.logLines(),
+                                    context: model.reportContext(firefoxVersion: version))
     }
 
     // MARK: Paste anywhere

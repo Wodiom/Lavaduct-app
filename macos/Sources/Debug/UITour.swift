@@ -160,6 +160,7 @@ enum UITour {
         try await convertWindow(main)
         try await paywall(main)
         try await addonSheet(main)
+        try await reportSheet(main)
         try await settingsGeneral()
         try await settingsLicense()
         try await settingsExtensions()
@@ -318,6 +319,82 @@ enum UITour {
                        },
                        cue: "addon.update", nested: true,
                        dismiss: { model.openAddon = nil })
+    }
+
+    private static func reportSheet(_ main: NSWindow) async throws {
+        let failed: () -> Void = {
+            data.reset(license: .free(1))
+            data.log = Fixtures.failureLog
+            model.showForTour(ConversionState(phase: .failed, source: Sample.picked.fileSource, stage: .converting,
+                                              fraction: 3.0 / 7, error: CoreText.stoppedPartway), icon: Sample.picked.icon)
+        }
+        try await report("conversion-failure", "Convert window → Report this issue, details open",
+                         open: "convert.report", cues: ["report.details"]) { failed(); return main }
+        let kept = Fixtures.installed(freePlan: false)
+        try await report("converted-but-broken", "Add-on sheet → Report a Problem, filled in",
+                         open: "addon.report", over: 1, cues: ["report.fill"]) {
+            data.reset(installed: kept, license: .firefox)
+            model.openAddon = kept[2].id
+            return main
+        }
+        let outcomes: [(String, String, TourBackend.ReportOutcome)] = [
+            ("sending", "Sending", .hang),
+            ("sent", "Sent, with an email", .sent),
+            ("rejected", "The relay turned it away and said why", .rejected("Too many reports. Try again in a minute.")),
+            ("unreachable", "No answer: Open on GitHub Instead", .unreachable),
+        ]
+        for (state, title, outcome) in outcomes {
+            try await report(state, title, open: "convert.report", cues: ["report.fill", "report.send"],
+                             outcome: outcome) { failed(); return main }
+        }
+        try await report("bug", "Settings → Support → Report a Bug, details open",
+                         open: "support.report", cues: ["report.details"]) {
+            data.reset(license: .free(1))
+            data.log = Fixtures.failureLog
+            data.agent = AgentStatus(installed: true, running: false, lastError: Agent.notInstalled)
+            let window = try await settingsWindow(.general)
+            model.reload()
+            model.refreshSettings()
+            return window
+        }
+    }
+
+    /// The report sheet over `window` (on top of `over` sheets already there),
+    /// opened by the `open` cue, then put in a state by `cues`.
+    private static func report(_ state: String, _ title: String, open: String, over depth: Int = 0,
+                               cues: [String], outcome: TourBackend.ReportOutcome = .sent,
+                               present: () async throws -> NSWindow) async throws {
+        await baseline()
+        let window = try await present()
+        data.reportOutcome = outcome
+        model.reload()
+        guard await waitUntil({ sheetDepth(window) == depth }) else { throw TourError("Report sheet/\(state): no \(depth) sheet under it") }
+        await pause(700)
+        cue(open)
+        guard await waitUntil({ sheetDepth(window) == depth + 1 }) else { throw TourError("Report sheet/\(state) never showed up") }
+        await pause(500)
+        for name in cues {
+            cue(name)
+            await pause(400)
+        }
+        await pause(400)
+        try await shoot("Report sheet", state, title, [window])
+        cue("report.close")
+        await waitUntil(timeout: 2000) { sheetDepth(window) == depth }
+        model.openAddon = nil
+        await waitUntil(timeout: 2000) { window.attachedSheet == nil }
+        closeSheets(of: window)
+        await pause(300)
+    }
+
+    private static func sheetDepth(_ window: NSWindow) -> Int {
+        var depth = 0
+        var sheet = window.attachedSheet
+        while let next = sheet {
+            depth += 1
+            sheet = next.attachedSheet
+        }
+        return depth
     }
 
     // MARK: - Settings
@@ -586,6 +663,7 @@ final class TourBackend: AppBackend {
     var log: [String] = []
     var updateError: String?
     var agentError: String?
+    var reportOutcome = ReportOutcome.sent
     private var licenseChanged: ((LicenseStatus) -> Void)?
 
     /// Every fixture back to its default, then the ones a step names.
@@ -599,6 +677,7 @@ final class TourBackend: AppBackend {
         log = []
         updateError = nil
         agentError = nil
+        reportOutcome = .sent
         Updater.shared.showForTour(available: nil)
     }
 
@@ -642,6 +721,21 @@ final class TourBackend: AppBackend {
     func installButton() async throws -> ButtonStatus { button }
     func removeButton(restart: Bool) async throws -> ButtonStatus { throw UserError(restartNotice) }
     func openStore() async throws {}
+
+    enum ReportOutcome {
+        case sent, unreachable, hang
+        case rejected(String)
+    }
+
+    func sendReport(_ payload: ProblemReport.Payload) async throws {
+        switch reportOutcome {
+        case .sent: return
+        case .unreachable: throw ReportError.unreachable
+        case let .rejected(message): throw ReportError.rejected(message)
+        // Stays on Sending until the tour moves on.
+        case .hang: try await Task.sleep(nanoseconds: 600 * 1_000_000_000)
+        }
+    }
 }
 
 // MARK: - Fixtures
@@ -785,6 +879,7 @@ enum Fixtures {
     static var failureLog: [String] {
         let sample = Sample.picked
         return [
+            "$ lavaduct \(NSHomeDirectory())/Downloads/\(sample.name).crx",
             "→ Extracting \(sample.name).crx",
             "✓ Loaded \"\(sample.name)\" \(sample.version) (Manifest V3)",
             "→ Staging clean copy",
