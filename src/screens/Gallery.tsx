@@ -221,7 +221,6 @@ function Pane({ theme }: { theme: Theme }) {
       <Section label="Cards">
         <Card title="Converter" symbol={<BoxIcon />}>
           <Row
-            variant="list"
             leading={<BoxIcon style={{ color: "var(--color-primary)", fontSize: 12 }} />}
             title={<span className="type-mono">2.0.0</span>}
             trailing={<Button variant="tertiary">Check for Updates</Button>}
@@ -251,50 +250,22 @@ function Pane({ theme }: { theme: Theme }) {
       </Section>
 
       <Section label="Rows">
-        <div className="gallery__stack">
-          <Row
-            leading={<span className="gallery__icon-tile">F</span>}
-            title="Firefox"
-            highlighted
-            trailing={
-              <>
-                <span className="gallery__price type-body">$19</span>
-                <Button variant="primary">Buy</Button>
-              </>
-            }
-          />
-          <Row
-            leading={<span className="gallery__icon-tile">M</span>}
-            title="Mixed"
-            trailing={
-              <>
-                <span className="gallery__price type-body">$29</span>
-                <Button variant="tertiary">Buy</Button>
-              </>
-            }
-          />
-          <Row leading={<span className="gallery__icon-tile">F</span>} title="Firefox" trailing={<Badge>ACTIVE</Badge>} />
-        </div>
-        <div>
-          <Row
-            variant="list"
-            leading={<span className="gallery__icon-tile">u</span>}
-            title="uBlock Origin"
-            subtitle="Nov 11, 2026 at 9:41 PM"
-            onClick={() => setSheetOpen(true)}
-          />
-          <Row
-            variant="list"
-            leading={<span className="gallery__icon-tile">D</span>}
-            title="Dark Reader"
-            subtitle="Nov 10, 2026 at 6:02 PM"
-            onClick={() => setSheetOpen(true)}
-          />
-        </div>
+        <Row
+          leading={<span className="gallery__icon-tile">u</span>}
+          title="uBlock Origin"
+          subtitle="Nov 11, 2026 at 9:41 PM"
+          onClick={() => setSheetOpen(true)}
+        />
+        <Row
+          leading={<span className="gallery__icon-tile">D</span>}
+          title="Dark Reader"
+          subtitle="Nov 10, 2026 at 6:02 PM"
+          onClick={() => setSheetOpen(true)}
+        />
       </Section>
 
       <Section label="Sheet">
-        <SheetPanel title="Choose a license" width={420}>
+        <SheetPanel title="Get a license" width={420}>
           <div className="gallery__sheet-body">
             <p className="type-body">A license keeps every add-on you convert, for good.</p>
             <TextField mono placeholder="License key" />

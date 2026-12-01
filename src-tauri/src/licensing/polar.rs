@@ -36,7 +36,7 @@ impl fmt::Display for LicenseError {
             }
             Self::NotForThisApp => f.write_str("That key is for a different app."),
             Self::NotForFirefox => f.write_str(
-                "That key unlocks Safari, which only Viaduct for Mac converts to. A Firefox or Mixed key works here.",
+                "That key unlocks Safari, which only Viaduct for Mac converts to. A Firefox key works here.",
             ),
             Self::AlreadyAdded => f.write_str("That key is already on this computer."),
             Self::Unreachable => f.write_str(

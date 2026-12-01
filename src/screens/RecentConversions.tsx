@@ -131,7 +131,6 @@ export function RecentConversions({ installed, setup }: { installed: InstalledAd
         {sorted.slice(0, 5).map((addon) => (
           <Row
             key={addon.id}
-            variant="list"
             leading={<MonogramTile name={addon.name} icon={addon.icon} />}
             title={addon.name}
             subtitle={

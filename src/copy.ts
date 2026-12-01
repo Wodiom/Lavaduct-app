@@ -56,28 +56,12 @@ export function removalWarning(name: string, days: number): string {
   return days <= 1 ? `${name} will be removed tomorrow` : `${name} will be removed in ${days} days`;
 }
 
-export interface TierInfo {
-  tier: LicenseTier;
-  name: string;
-  price: string;
-}
-
-/** The licenses that unlock Firefox. Safari's alone means nothing off macOS. */
-export const firefoxTiers: TierInfo[] = [
-  { tier: "firefox", name: "Firefox", price: "$19" },
-  { tier: "mixed", name: "Mixed", price: "$29" },
-];
-
 export function tierName(tier: LicenseTier): string {
   return { firefox: "Firefox", safari: "Safari", mixed: "Mixed" }[tier];
 }
 
-/** ActivationView's lines. */
-export const activationCopy = {
-  message: "A license makes its browser unlimited and keeps what you convert there. You pay once, with no subscription.",
-  haveKey: "Bought one already? Paste the key from your purchase email.",
-  placeholder: "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX",
-};
+/** The license key field's placeholder. */
+export const keyPlaceholder = "Paste the key from your purchase email.";
 
 /** A Chrome Web Store id: 32 letters a–p (ExtensionIdentity.isChromeId). */
 export function isChromeId(value: string): boolean {

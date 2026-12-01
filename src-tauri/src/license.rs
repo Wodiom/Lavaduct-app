@@ -66,7 +66,7 @@ pub fn free_badge(free_left: u32) -> String {
 /// The paywall's heading: it only says the quota is used when it is.
 pub fn paywall_title(free_left: u32, quota: u32) -> String {
     if free_left > 0 {
-        "Choose a license".into()
+        "Get a license".into()
     } else {
         format!("You've used your {quota} free conversions")
     }
@@ -1171,7 +1171,7 @@ pub(crate) mod tests {
             "No free conversions left. Activate a license to keep going."
         );
         assert_eq!(paywall_title(0, 2), "You've used your 2 free conversions");
-        assert_eq!(paywall_title(1, 2), "Choose a license");
+        assert_eq!(paywall_title(1, 2), "Get a license");
     }
 
     #[tokio::test]

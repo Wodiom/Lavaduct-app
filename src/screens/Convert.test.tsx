@@ -185,7 +185,7 @@ describe("Convert", () => {
     const notice = await screen.findByRole("button", { name: "Dark Reader will be removed in 3 days. Upgrade to keep it." });
     fireEvent.click(notice);
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /^Buy / })).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Buy a License" })).toBeInTheDocument();
   });
 
   it("shows no badge with a license", async () => {

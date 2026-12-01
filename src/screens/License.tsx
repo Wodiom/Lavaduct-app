@@ -1,66 +1,9 @@
 import { useState, type FormEvent } from "react";
-import { useApi, type CheckoutSource, type LicenseStatus, type LicenseTier } from "../api";
-import { Badge, Button, Card, FirefoxGlyph, KeyIcon, Row, SafariGlyph, Sheet, TextField } from "../components";
-import { activationCopy, firefoxTiers, tierName, type TierInfo } from "../copy";
+import { useApi, type CheckoutSource, type LicenseStatus } from "../api";
+import { Badge, Button, Card, KeyIcon, Sheet, TextField } from "../components";
+import { keyPlaceholder, tierName } from "../copy";
 import { Divider } from "./parts";
 import "./License.css";
-
-/** TierIcon: the browsers a tier unlocks, Mixed with Firefox over Safari's corner. */
-function TierIcon({ tier }: { tier: LicenseTier }) {
-  if (tier === "mixed") {
-    return (
-      <span className="vd-tier-icon vd-tier-icon--pair" aria-hidden="true">
-        <SafariGlyph className="vd-tier-icon__first" />
-        <FirefoxGlyph className="vd-tier-icon__second" />
-      </span>
-    );
-  }
-  const Glyph = tier === "firefox" ? FirefoxGlyph : SafariGlyph;
-  return (
-    <span className="vd-tier-icon" aria-hidden="true">
-      <Glyph />
-    </span>
-  );
-}
-
-/** TierRow: one license, its price and Buy, or ACTIVE when a key here covers it. */
-export function TierRow({
-  info,
-  highlighted,
-  owned,
-  onBuy,
-}: {
-  info: TierInfo;
-  highlighted: boolean;
-  owned: boolean;
-  onBuy: () => void;
-}) {
-  return (
-    <Row
-      className="vd-tier-row"
-      leading={<TierIcon tier={info.tier} />}
-      title={info.name}
-      highlighted={highlighted}
-      trailing={
-        owned ? (
-          <Badge className="vd-tier-row__active">ACTIVE</Badge>
-        ) : (
-          <>
-            <span className="vd-tier-row__price type-body">{info.price}</span>
-            <Button
-              variant={highlighted ? "primary" : "tertiary"}
-              className="vd-tier-row__buy"
-              aria-label={`Buy ${info.name}`}
-              onClick={onBuy}
-            >
-              Buy
-            </Button>
-          </>
-        )
-      }
-    />
-  );
-}
 
 /** What's typed into a key field and why the last try failed (KeyEntry). */
 function useKeyEntry(onActivated: (status: LicenseStatus) => void) {
@@ -89,10 +32,11 @@ function useKeyEntry(onActivated: (status: LicenseStatus) => void) {
   return { text, setText, error, adding, hasText, submit };
 }
 
+/** Opens the Firefox license's checkout. */
 function useBuy(source: CheckoutSource, installed: number) {
   const api = useApi();
-  return async (tier: LicenseTier) => {
-    await api.openUrl(await api.checkoutUrl(tier, source, installed));
+  return async () => {
+    await api.openUrl(await api.checkoutUrl("firefox", source, installed));
   };
 }
 
@@ -112,20 +56,15 @@ function KeyError({ error, portalUrl }: { error: string | null; portalUrl: strin
   );
 }
 
-/**
- * The paywall (ActivationView): the licenses, with Firefox's highlighted when
- * the free plan sent them here, and a field for a key bought already.
- */
+/** The paywall (ActivationView): a field for a key bought already, and a way to buy one. */
 export function ActivationSheet({
   open,
-  highlightFirefox,
   license,
   installed,
   onLicense,
   onClose,
 }: {
   open: boolean;
-  highlightFirefox: boolean;
   license: LicenseStatus | null;
   /** How many add-ons are converted, reported with a purchase. */
   installed: number;
@@ -137,29 +76,15 @@ export function ActivationSheet({
     onLicense(status);
     if (status.firefoxUnlimited) onClose();
   });
-  const owned = (tier: LicenseTier) => license?.tier === tier || (tier === "firefox" && license?.tier === "mixed");
 
   return (
     <Sheet open={open} onClose={onClose} width={460} className="vd-activation">
       <form className="vd-activation__body" onSubmit={entry.submit}>
         <KeyIcon className="vd-activation__key" />
-        <h2 className="vd-activation__title type-heading-md">{license?.paywallTitle ?? "Choose a license"}</h2>
-        <p className="vd-activation__message type-caption">{activationCopy.message}</p>
-        <div className="vd-activation__tiers">
-          {firefoxTiers.map((info) => (
-            <TierRow
-              key={info.tier}
-              info={info}
-              highlighted={highlightFirefox && !license?.firefoxUnlimited}
-              owned={owned(info.tier)}
-              onBuy={() => void buy(info.tier)}
-            />
-          ))}
-        </div>
-        <p className="vd-activation__message type-caption">{activationCopy.haveKey}</p>
+        <h2 className="vd-activation__title type-heading-md">{license?.paywallTitle ?? "Get a license"}</h2>
         <TextField
           aria-label="License key"
-          placeholder={activationCopy.placeholder}
+          placeholder={keyPlaceholder}
           value={entry.text}
           disabled={entry.adding}
           invalid={entry.error != null}
@@ -170,6 +95,9 @@ export function ActivationSheet({
           <Button variant="primary" type="submit" disabled={!entry.hasText || entry.adding}>
             {entry.adding ? "Activating…" : "Activate"}
           </Button>
+          <Button variant="tertiary" onClick={() => void buy()}>
+            Buy a License
+          </Button>
           <Button variant="tertiary" onClick={onClose}>
             Not Now
           </Button>
@@ -179,7 +107,7 @@ export function ActivationSheet({
   );
 }
 
-/** Settings → License: what's unlocked, the key on this computer, a field, and upgrades. */
+/** Settings → License: what's unlocked, the key on this computer, and a field and Buy a License until Firefox is unlimited. */
 export function LicensePage({
   license,
   installed,
@@ -198,7 +126,6 @@ export function LicensePage({
 
   if (!license) return <Card glass className="vd-license" />;
   const tier = license.tier;
-  const upgrades = license.firefoxUnlimited ? [] : firefoxTiers;
 
   async function remove() {
     setConfirming(false);
@@ -235,33 +162,32 @@ export function LicensePage({
               Remove
             </Button>
           </div>
-          <Divider />
         </>
       )}
-      {/* Key entry lives here too, so someone who already bought can activate
-          without waiting for the paywall. */}
-      <form className="vd-license__form" onSubmit={entry.submit}>
-        <TextField
-          aria-label="License key"
-          placeholder={activationCopy.placeholder}
-          value={entry.text}
-          disabled={entry.adding}
-          invalid={entry.error != null}
-          onChange={(e) => entry.setText(e.target.value)}
-        />
-        <KeyError error={entry.error} portalUrl={license.portalUrl} />
-        <Button variant="primary" type="submit" disabled={!entry.hasText || entry.adding}>
-          {entry.adding ? "Activating…" : "Activate"}
-        </Button>
-      </form>
-      {upgrades.length > 0 && (
+      {/* Unlimited leaves nothing to activate or buy. Key entry lives here too,
+          so someone who already bought can activate without waiting for the paywall. */}
+      {!license.firefoxUnlimited && (
         <>
-          <Divider />
-          <div className="vd-license__tiers">
-            {upgrades.map((info) => (
-              <TierRow key={info.tier} info={info} highlighted={false} owned={false} onBuy={() => void buy(info.tier)} />
-            ))}
-          </div>
+          {tier && <Divider />}
+          <form className="vd-license__form" onSubmit={entry.submit}>
+            <TextField
+              aria-label="License key"
+              placeholder={keyPlaceholder}
+              value={entry.text}
+              disabled={entry.adding}
+              invalid={entry.error != null}
+              onChange={(e) => entry.setText(e.target.value)}
+            />
+            <KeyError error={entry.error} portalUrl={license.portalUrl} />
+            <div className="vd-license__actions">
+              <Button variant="primary" type="submit" disabled={!entry.hasText || entry.adding}>
+                {entry.adding ? "Activating…" : "Activate"}
+              </Button>
+              <Button variant="tertiary" onClick={() => void buy()}>
+                Buy a License
+              </Button>
+            </div>
+          </form>
         </>
       )}
       <Sheet

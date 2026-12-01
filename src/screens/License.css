@@ -1,45 +1,3 @@
-.vd-tier-icon {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  font-size: 24px;
-}
-
-.vd-tier-icon--pair {
-  font-size: 20px;
-}
-
-.vd-tier-icon--pair svg {
-  position: absolute;
-}
-
-.vd-tier-icon__first {
-  top: 0;
-  left: 0;
-}
-
-.vd-tier-icon__second {
-  right: 0;
-  bottom: 0;
-}
-
-.vd-tier-row__price {
-  font-variant-numeric: tabular-nums;
-  color: var(--color-mute);
-}
-
-/* With the padding that's 64px, so primary and tertiary Buy match. */
-.vd-tier-row__buy {
-  min-width: 64px;
-}
-
-.vd-tier-row__active {
-  margin-right: var(--space-xs);
-}
-
 .vd-key-error {
   margin: 0;
   color: var(--color-accent-red);
@@ -72,7 +30,6 @@
   text-align: center;
 }
 
-.vd-activation__tiers,
 .vd-activation__actions {
   display: flex;
   flex-direction: column;
@@ -115,10 +72,11 @@
   margin: 0;
 }
 
-.vd-license__tiers {
+.vd-license__actions {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
+  align-self: stretch;
+  justify-content: space-between;
+  align-items: center;
 }
 
 /* The confirmation before a key leaves this computer. */

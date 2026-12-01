@@ -275,7 +275,6 @@ export default function Convert() {
 
       <ActivationSheet
         open={paywall}
-        highlightFirefox
         license={license.data}
         installed={installed.data?.length ?? 0}
         onLicense={(status: LicenseStatus) => {

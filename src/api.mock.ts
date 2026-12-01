@@ -86,7 +86,7 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
     freeLeft: quota,
     freeQuota: quota,
     freeBadge: null,
-    paywallTitle: "Choose a license",
+    paywallTitle: "Get a license",
     summary: "Firefox is unlimited on this computer.",
   });
   const free = (left: number): LicenseStatus => ({
@@ -101,7 +101,7 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
       left > 0
         ? `${left} free conversion${left === 1 ? "" : "s"} left`
         : "No free conversions left. Activate a license to keep going.",
-    paywallTitle: left > 0 ? "Choose a license" : `You've used your ${quota} free conversions`,
+    paywallTitle: left > 0 ? "Get a license" : `You've used your ${quota} free conversions`,
     summary: `${left} of ${quota} free conversions left. On the free plan, Lavaduct removes what you convert after 7 days.`,
   });
   let license: LicenseStatus = scenario === "licensed" ? licensed("651751") : free(scenario === "spent" ? 0 : quota);
