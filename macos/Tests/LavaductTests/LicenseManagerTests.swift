@@ -291,7 +291,7 @@ final class LicenseManagerTests: XCTestCase {
         XCTAssertEqual(freeBadge(1), "1 free conversion left")
         XCTAssertEqual(freeBadge(0), "No free conversions left. Activate a license to keep going.")
         XCTAssertEqual(paywallTitle(freeLeft: 0, quota: 2), "You've used your 2 free conversions")
-        XCTAssertEqual(paywallTitle(freeLeft: 1, quota: 2), "Choose a license")
+        XCTAssertEqual(paywallTitle(freeLeft: 1, quota: 2), "Get a license")
     }
 
     func testAFirefoxLicenseHidesTheBadge() async {

@@ -24,7 +24,7 @@ enum LicenseError: LocalizedError, Equatable, Sendable {
         case .notForThisApp:
             return "That key is for a different app."
         case .notForFirefox:
-            return "That key unlocks Safari, which only Viaduct for Mac converts to. A Firefox or Mixed key works here."
+            return "That key unlocks Safari, which only Viaduct for Mac converts to. A Firefox key works here."
         case .alreadyAdded:
             return "That key is already on this computer."
         case .unreachable:

@@ -74,7 +74,7 @@ struct ConvertView: View {
             model.reload()
         }
         .sheet(isPresented: $model.paywall) {
-            ActivationSheet(model: model, highlightFirefox: true) { model.paywall = false }
+            ActivationSheet(model: model) { model.paywall = false }
         }
     }
 

@@ -135,11 +135,12 @@ layout:
     cards capped at 560 on the canvas. General: App updates · Command-line tool ·
     Firefox agent (once something's installed or the agent is registered) ·
     Support. License: one untitled card (summary, problem, key row with
-    Remove, key field + Activate, Buy rows without a Firefox license).
+    Remove; until Firefox is unlimited, key field, then Activate and Buy a
+    License on one row).
     Extensions: Chrome Web Store (Add to Firefox button row, weekly-update
     switch, unlock line) · Firefox (install and profile popups) · Converted
     extensions.
-  paywall: "sheet, 460 wide: key glyph → title → one line → Firefox and Mixed tier rows → key field → error with Manage Activations → Activate → Not Now."
+  paywall: "sheet, 460 wide, Viaduct's: key glyph → title → key field → error with Manage Activations → Activate → Buy a License → Not Now."
   setup: >
     Viaduct 1.5's first-launch setup, Firefox path, in place of the Convert
     window: "Set up Lavaduct" → one glass card of step rows (32pt glyph tile,

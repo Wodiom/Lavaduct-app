@@ -234,7 +234,7 @@ enum UITour {
             data.reset(installed: Fixtures.installed(freePlan: true, soon: true), license: .free(0))
         }
         try await showMain(main, "licensed", "Licensed: no badge, no removals") {
-            data.reset(installed: Fixtures.installed(freePlan: false), license: .mixed)
+            data.reset(installed: Fixtures.installed(freePlan: false), license: .firefox)
         }
     }
 
@@ -304,15 +304,15 @@ enum UITour {
                        dismiss: { model.openAddon = nil })
         let kept = Fixtures.installed(freePlan: false)
         try await over(main, "Add-on sheet", "licensed", "An add-on kept by a license",
-                       present: { data.reset(installed: kept, license: .mixed); model.openAddon = kept[2].id },
+                       present: { data.reset(installed: kept, license: .firefox); model.openAddon = kept[2].id },
                        dismiss: { model.openAddon = nil })
         try await over(main, "Add-on sheet", "remove-needs-restart", "Remove refused: Firefox has to restart",
-                       present: { data.reset(installed: kept, license: .mixed); model.openAddon = kept[2].id },
+                       present: { data.reset(installed: kept, license: .firefox); model.openAddon = kept[2].id },
                        cue: "addon.remove", nested: true,
                        dismiss: { model.openAddon = nil })
         try await over(main, "Add-on sheet", "update-failed", "Update failed",
                        present: {
-                           data.reset(installed: kept, license: .mixed)
+                           data.reset(installed: kept, license: .firefox)
                            data.updateError = CoreText.storeUnreachable
                            model.openAddon = kept[2].id
                        },
@@ -360,11 +360,8 @@ enum UITour {
     }
 
     private static func settingsLicense() async throws {
-        try await settings(.license, "free", "Free plan: key field and Buy rows") {
+        try await settings(.license, "free", "Free plan: key field and Buy a License") {
             data.reset(license: .free(1))
-        }
-        try await settings(.license, "active", "Mixed license active") {
-            data.reset(installed: Fixtures.installed(freePlan: false), license: .mixed)
         }
         try await settings(.license, "firefox-active", "Firefox license active") {
             data.reset(installed: Fixtures.installed(freePlan: false), license: .firefox)
@@ -379,7 +376,7 @@ enum UITour {
             data.reset(license: .free(1))
         } cue: { cue("license.tryKey") }
         try await settings(.license, "remove-confirm", "Remove the license?", alert: true) {
-            data.reset(installed: Fixtures.installed(freePlan: false), license: .mixed)
+            data.reset(installed: Fixtures.installed(freePlan: false), license: .firefox)
         } cue: { cue("license.confirmRemove") }
     }
 
@@ -389,7 +386,7 @@ enum UITour {
             data.button = ButtonStatus(state: .off, arrivalNote: nil)
         }
         try await settings(.extensions, "licensed", "Button on, arriving later; weekly updates on") {
-            data.reset(installed: Fixtures.installed(freePlan: false), license: .mixed)
+            data.reset(installed: Fixtures.installed(freePlan: false), license: .firefox)
             data.button = ButtonStatus(state: .on, arrivalNote: arrivalNote(waitingFor: "work"))
             data.setup.autoUpdate = true
         }
@@ -399,12 +396,12 @@ enum UITour {
             data.button = ButtonStatus(state: .noFirefox, arrivalNote: nil)
         }
         try await settings(.extensions, "one-firefox", "One Firefox, one profile, button on") {
-            data.reset(license: .mixed)
+            data.reset(license: .firefox)
             data.setup = Fixtures.setup(installs: [Fixtures.release], profiles: [Fixtures.defaultProfile])
             data.button = ButtonStatus(state: .on, arrivalNote: nil)
         }
         try await settings(.extensions, "button-remove-restart", "Removing the button needs a Firefox restart", alert: true) {
-            data.reset(license: .mixed)
+            data.reset(license: .firefox)
             data.button = ButtonStatus(state: .on, arrivalNote: nil)
         } cue: { cue("button.remove") }
         try await settings(.extensions, "remove-needs-restart", "Removing an add-on needs a Firefox restart", alert: true) {
@@ -667,7 +664,6 @@ extension LicenseStatus {
                       paywallTitle: paywallText(2), summary: summaryText(unlimited: true, left: 2))
     }
 
-    static var mixed: LicenseStatus { licensed(.mixed) }
     static var firefox: LicenseStatus { licensed(.firefox) }
 
     static var problem: LicenseStatus {

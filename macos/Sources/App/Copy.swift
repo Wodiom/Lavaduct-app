@@ -18,14 +18,6 @@ struct StoreLink: Equatable {
     let name: String
 }
 
-/// A license that unlocks Firefox, with its price.
-struct TierInfo: Equatable, Identifiable {
-    let tier: LicenseTier
-    let name: String
-    let price: String
-    var id: LicenseTier { tier }
-}
-
 enum Copy {
     // MARK: Converting
 
@@ -135,15 +127,7 @@ enum Copy {
 
     // MARK: License
 
-    /// The licenses that unlock Firefox. Safari's alone means nothing here.
-    static let firefoxTiers = [
-        TierInfo(tier: .firefox, name: "Firefox", price: "$19"),
-        TierInfo(tier: .mixed, name: "Mixed", price: "$29"),
-    ]
-
-    static let activationMessage =
-        "A license makes its browser unlimited and keeps what you convert there. You pay once, with no subscription."
-    static let keyPlaceholder = "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX"
+    static let keyPlaceholder = "Paste the key from your purchase email."
 
     // MARK: Sources
 

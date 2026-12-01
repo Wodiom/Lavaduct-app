@@ -46,7 +46,7 @@ func freeBadge(_ freeLeft: Int) -> String {
 
 /// The paywall's heading: it only says the quota is used when it is.
 func paywallTitle(freeLeft: Int, quota: Int) -> String {
-    freeLeft > 0 ? "Choose a license" : "You've used your \(quota) free conversions"
+    freeLeft > 0 ? "Get a license" : "You've used your \(quota) free conversions"
 }
 
 /// The License page's first line: whether Firefox is unlimited here, or how
