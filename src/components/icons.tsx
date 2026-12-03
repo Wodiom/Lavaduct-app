@@ -335,24 +335,6 @@ export function FirefoxGlyph(props: IconProps) {
   );
 }
 
-/** Safari's mark at row size: a blue compass face with its red and white needle. */
-export function SafariGlyph(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <defs>
-        <linearGradient id="vd-sf-face" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#19d3ff" />
-          <stop offset="1" stopColor="#1e64f0" />
-        </linearGradient>
-      </defs>
-      <circle cx="12" cy="12" r="10" fill="#ffffff" />
-      <circle cx="12" cy="12" r="9" fill="url(#vd-sf-face)" />
-      <path d="M17.5 6.5L13.2 13.2 10.8 10.8z" fill="#ff3b30" />
-      <path d="M6.5 17.5l4.3-6.7 2.4 2.4z" fill="#ffffff" />
-    </Svg>
-  );
-}
-
 /** doc.on.doc */
 export function CopyIcon(props: IconProps) {
   return (

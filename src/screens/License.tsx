@@ -1,56 +1,32 @@
 import { useState, type FormEvent } from "react";
-import { useApi, type CheckoutSource, type LicenseStatus, type LicenseTier } from "../api";
-import { Badge, Button, Card, FirefoxGlyph, KeyIcon, Row, SafariGlyph, Sheet, TextField } from "../components";
-import { activationCopy, firefoxTiers, tierName, type TierInfo } from "../copy";
+import { useApi, type CheckoutSource, type LicenseStatus } from "../api";
+import { Badge, Button, Card, FirefoxGlyph, KeyIcon, Row, Sheet, TextField } from "../components";
+import { activationCopy, proLicense } from "../copy";
 import { Divider } from "./parts";
 import "./License.css";
 
-/** TierIcon: the browsers a tier unlocks, Mixed with Firefox over Safari's corner. */
-function TierIcon({ tier }: { tier: LicenseTier }) {
-  if (tier === "mixed") {
-    return (
-      <span className="vd-tier-icon vd-tier-icon--pair" aria-hidden="true">
-        <SafariGlyph className="vd-tier-icon__first" />
-        <FirefoxGlyph className="vd-tier-icon__second" />
-      </span>
-    );
-  }
-  const Glyph = tier === "firefox" ? FirefoxGlyph : SafariGlyph;
-  return (
-    <span className="vd-tier-icon" aria-hidden="true">
-      <Glyph />
-    </span>
-  );
-}
-
-/** TierRow: one license, its price and Buy, or ACTIVE when a key here covers it. */
-export function TierRow({
-  info,
-  highlighted,
-  owned,
-  onBuy,
-}: {
-  info: TierInfo;
-  highlighted: boolean;
-  owned: boolean;
-  onBuy: () => void;
-}) {
+/** TierRow: the Pro license, its price and Buy, or ACTIVE when a key here covers it. */
+export function TierRow({ highlighted, owned, onBuy }: { highlighted: boolean; owned: boolean; onBuy: () => void }) {
   return (
     <Row
       className="vd-tier-row"
-      leading={<TierIcon tier={info.tier} />}
-      title={info.name}
+      leading={
+        <span className="vd-tier-icon" aria-hidden="true">
+          <FirefoxGlyph />
+        </span>
+      }
+      title={proLicense.name}
       highlighted={highlighted}
       trailing={
         owned ? (
           <Badge className="vd-tier-row__active">ACTIVE</Badge>
         ) : (
           <>
-            <span className="vd-tier-row__price type-body">{info.price}</span>
+            <span className="vd-tier-row__price type-body">{proLicense.price}</span>
             <Button
               variant={highlighted ? "primary" : "tertiary"}
               className="vd-tier-row__buy"
-              aria-label={`Buy ${info.name}`}
+              aria-label={`Buy ${proLicense.name}`}
               onClick={onBuy}
             >
               Buy
@@ -91,8 +67,8 @@ function useKeyEntry(onActivated: (status: LicenseStatus) => void) {
 
 function useBuy(source: CheckoutSource, installed: number) {
   const api = useApi();
-  return async (tier: LicenseTier) => {
-    await api.openUrl(await api.checkoutUrl(tier, source, installed));
+  return async () => {
+    await api.openUrl(await api.checkoutUrl(source, installed));
   };
 }
 
@@ -113,8 +89,8 @@ function KeyError({ error, portalUrl }: { error: string | null; portalUrl: strin
 }
 
 /**
- * The paywall (ActivationView): the licenses, with Firefox's highlighted when
- * the free plan sent them here, and a field for a key bought already.
+ * The paywall (ActivationView): Pro, highlighted when the free plan sent them
+ * here, and a field for a key bought already.
  */
 export function ActivationSheet({
   open,
@@ -137,24 +113,19 @@ export function ActivationSheet({
     onLicense(status);
     if (status.firefoxUnlimited) onClose();
   });
-  const owned = (tier: LicenseTier) => license?.tier === tier || (tier === "firefox" && license?.tier === "mixed");
 
   return (
     <Sheet open={open} onClose={onClose} width={460} className="vd-activation">
       <form className="vd-activation__body" onSubmit={entry.submit}>
         <KeyIcon className="vd-activation__key" />
-        <h2 className="vd-activation__title type-heading-md">{license?.paywallTitle ?? "Choose a license"}</h2>
+        <h2 className="vd-activation__title type-heading-md">{license?.paywallTitle ?? "Get a license"}</h2>
         <p className="vd-activation__message type-caption">{activationCopy.message}</p>
         <div className="vd-activation__tiers">
-          {firefoxTiers.map((info) => (
-            <TierRow
-              key={info.tier}
-              info={info}
-              highlighted={highlightFirefox && !license?.firefoxUnlimited}
-              owned={owned(info.tier)}
-              onBuy={() => void buy(info.tier)}
-            />
-          ))}
+          <TierRow
+            highlighted={highlightFirefox && !license?.firefoxUnlimited}
+            owned={license?.tier != null}
+            onBuy={() => void buy()}
+          />
         </div>
         <p className="vd-activation__message type-caption">{activationCopy.haveKey}</p>
         <TextField
@@ -179,7 +150,7 @@ export function ActivationSheet({
   );
 }
 
-/** Settings → License: what's unlocked, the key on this computer, a field, and upgrades. */
+/** Settings → License: what's unlocked, the key on this computer, a field, and Pro when it isn't. */
 export function LicensePage({
   license,
   installed,
@@ -197,8 +168,7 @@ export function LicensePage({
   const [removeError, setRemoveError] = useState<string | null>(null);
 
   if (!license) return <Card glass className="vd-license" />;
-  const tier = license.tier;
-  const upgrades = license.firefoxUnlimited ? [] : firefoxTiers;
+  const licensed = license.tier != null;
 
   async function remove() {
     setConfirming(false);
@@ -219,17 +189,17 @@ export function LicensePage({
       <p className="vd-license__summary type-body">{license.summary}</p>
       <KeyError error={license.problem ?? null} portalUrl={license.portalUrl} />
       {removeError && <p className="vd-key-error type-caption">{removeError}</p>}
-      {tier && (
+      {licensed && (
         <>
           <div className="vd-license__key">
-            <Badge>{tierName(tier).toUpperCase()}</Badge>
+            <Badge>{proLicense.name.toUpperCase()}</Badge>
             <span className="type-mono vd-license__hint" aria-label={`Key ending in ${license.keyHint ?? ""}`}>
               ••••{license.keyHint}
             </span>
             <Button
               variant="tertiary"
               disabled={removing}
-              aria-label={`Remove the ${tierName(tier)} license`}
+              aria-label={`Remove the ${proLicense.name} license`}
               onClick={() => setConfirming(true)}
             >
               Remove
@@ -254,13 +224,11 @@ export function LicensePage({
           {entry.adding ? "Activating…" : "Activate"}
         </Button>
       </form>
-      {upgrades.length > 0 && (
+      {!license.firefoxUnlimited && (
         <>
           <Divider />
           <div className="vd-license__tiers">
-            {upgrades.map((info) => (
-              <TierRow key={info.tier} info={info} highlighted={false} owned={false} onBuy={() => void buy(info.tier)} />
-            ))}
+            <TierRow highlighted={false} owned={false} onBuy={() => void buy()} />
           </div>
         </>
       )}
@@ -268,7 +236,7 @@ export function LicensePage({
         open={confirming}
         onClose={() => setConfirming(false)}
         width={300}
-        title={tier ? `Remove the ${tierName(tier)} license from this computer?` : undefined}
+        title={licensed ? `Remove the ${proLicense.name} license from this computer?` : undefined}
       >
         <p className="vd-confirm__message type-caption">
           This frees it for another computer. You'll need the key to add it again.

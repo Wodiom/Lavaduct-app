@@ -20,8 +20,8 @@ pub enum LicenseError {
     ActivationLimitReached(String),
     UnknownKey,
     NotForThisApp,
-    /// A Safari key: it unlocks nothing Lavaduct converts to.
-    NotForFirefox,
+    /// A Viaduct for Mac key: it unlocks Safari, which Lavaduct doesn't convert to.
+    ForViaduct,
     AlreadyAdded,
     /// No answer, or one Lavaduct can't read.
     Unreachable,
@@ -35,9 +35,9 @@ impl fmt::Display for LicenseError {
                 f.write_str("That key wasn't found. Copy it again from your purchase email.")
             }
             Self::NotForThisApp => f.write_str("That key is for a different app."),
-            Self::NotForFirefox => f.write_str(
-                "That key unlocks Safari, which only Viaduct for Mac converts to. A Firefox or Mixed key works here.",
-            ),
+            Self::ForViaduct => {
+                f.write_str("That key is for Viaduct for Mac. Lavaduct needs a Pro license.")
+            }
             Self::AlreadyAdded => f.write_str("That key is already on this computer."),
             Self::Unreachable => f.write_str(
                 "Couldn't reach the license server. Check your connection and try again.",

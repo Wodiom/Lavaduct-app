@@ -1,29 +1,10 @@
 .vd-tier-icon {
-  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
   font-size: 24px;
-}
-
-.vd-tier-icon--pair {
-  font-size: 20px;
-}
-
-.vd-tier-icon--pair svg {
-  position: absolute;
-}
-
-.vd-tier-icon__first {
-  top: 0;
-  left: 0;
-}
-
-.vd-tier-icon__second {
-  right: 0;
-  bottom: 0;
 }
 
 .vd-tier-row__price {

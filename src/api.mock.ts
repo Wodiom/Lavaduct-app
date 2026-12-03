@@ -24,7 +24,7 @@ import {
  * screen can be opened and screenshotted without the shell. `?mock=` picks a
  * starting state:
  *
- *   licensed   a Firefox license, two add-ons kept for good (the default)
+ *   licensed   a Pro license, two add-ons kept for good (the default)
  *   free       no license, two add-ons on the free plan's clock
  *   spent      as free, with both free conversions used
  *   empty      nothing converted yet, no license
@@ -79,7 +79,7 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
   const quota = 2;
   // LicenseManager's lines for a status, so the mock reads like the real thing.
   const licensed = (keyHint: string): LicenseStatus => ({
-    tier: "firefox",
+    tier: "pro",
     keyHint,
     firefoxUnlimited: true,
     problem: null,
@@ -87,7 +87,7 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
     freeLeft: quota,
     freeQuota: quota,
     freeBadge: null,
-    paywallTitle: "Choose a license",
+    paywallTitle: "Get a license",
     summary: "Firefox is unlimited on this computer.",
   });
   const free = (left: number): LicenseStatus => ({
@@ -102,7 +102,7 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
       left > 0
         ? `${left} free conversion${left === 1 ? "" : "s"} left`
         : "No free conversions left. Activate a license to keep going.",
-    paywallTitle: left > 0 ? "Choose a license" : `You've used your ${quota} free conversions`,
+    paywallTitle: left > 0 ? "Get a license" : `You've used your ${quota} free conversions`,
     summary: `${left} of ${quota} free conversions left. On the free plan, Lavaduct removes what you convert after 7 days.`,
   });
   let license: LicenseStatus = scenario === "licensed" ? licensed("651751") : free(scenario === "spent" ? 0 : quota);
@@ -292,7 +292,7 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
       window.open("https://chromewebstore.google.com/", "_blank", "noopener");
     },
     storeRequestTake: async () => null,
-    checkoutUrl: async (tier, source, count) => `https://buy.polar.sh/viaduct-${tier}?source=${source}&installed=${count}`,
+    checkoutUrl: async (source, count) => `https://buy.polar.sh/lavaduct-pro?source=${source}&installed=${count}`,
 
     onConvertProgress: (handler) => add(progressHandlers, handler),
     onInstalledChanged: (handler) => add(changedHandlers, handler),

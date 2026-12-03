@@ -12,7 +12,7 @@ import {
 } from "../api";
 
 export const licensed: LicenseStatus = {
-  tier: "firefox",
+  tier: "pro",
   keyHint: "651751",
   firefoxUnlimited: true,
   problem: null,
@@ -20,7 +20,7 @@ export const licensed: LicenseStatus = {
   freeLeft: 2,
   freeQuota: 2,
   freeBadge: null,
-  paywallTitle: "Choose a license",
+  paywallTitle: "Get a license",
   summary: "Firefox is unlimited on this computer.",
 };
 
@@ -33,7 +33,7 @@ export const freePlan: LicenseStatus = {
   freeLeft: 1,
   freeQuota: 2,
   freeBadge: "1 free conversion left",
-  paywallTitle: "Choose a license",
+  paywallTitle: "Get a license",
   summary: "1 of 2 free conversions left. On the free plan, Lavaduct removes what you convert after 7 days.",
 };
 
@@ -88,7 +88,7 @@ export function fakeApi(overrides: Partial<Api> = {}) {
     licenseStatus: vi.fn(async () => licensed),
     licenseActivate: vi.fn(async () => licensed),
     licenseDeactivate: vi.fn(async () => {}),
-    checkoutUrl: vi.fn(async (tier: string) => `https://buy.polar.sh/${tier}`),
+    checkoutUrl: vi.fn(async () => "https://buy.polar.sh/pro"),
     onConvertProgress: vi.fn(listen(progress)),
     onInstalledChanged: vi.fn(listen(changed)),
     onFreePlanWarning: vi.fn(async () => () => {}),

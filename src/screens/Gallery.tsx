@@ -194,7 +194,7 @@ function Pane({ theme }: { theme: Theme }) {
             3 days left
           </Badge>
           <Badge tone="green">ACTIVE</Badge>
-          <Badge tone="lava">FIREFOX</Badge>
+          <Badge tone="lava">PRO</Badge>
           <Badge tone="neutral">FREE</Badge>
         </div>
         <div className="gallery__line">
@@ -254,7 +254,7 @@ function Pane({ theme }: { theme: Theme }) {
         <div className="gallery__stack">
           <Row
             leading={<span className="gallery__icon-tile">F</span>}
-            title="Firefox"
+            title="Pro"
             highlighted
             trailing={
               <>
@@ -264,16 +264,16 @@ function Pane({ theme }: { theme: Theme }) {
             }
           />
           <Row
-            leading={<span className="gallery__icon-tile">M</span>}
-            title="Mixed"
+            leading={<span className="gallery__icon-tile">F</span>}
+            title="Pro"
             trailing={
               <>
-                <span className="gallery__price type-body">$29</span>
+                <span className="gallery__price type-body">$19</span>
                 <Button variant="tertiary">Buy</Button>
               </>
             }
           />
-          <Row leading={<span className="gallery__icon-tile">F</span>} title="Firefox" trailing={<Badge>ACTIVE</Badge>} />
+          <Row leading={<span className="gallery__icon-tile">F</span>} title="Pro" trailing={<Badge>ACTIVE</Badge>} />
         </div>
         <div>
           <Row
@@ -294,7 +294,7 @@ function Pane({ theme }: { theme: Theme }) {
       </Section>
 
       <Section label="Sheet">
-        <SheetPanel title="Choose a license" width={420}>
+        <SheetPanel title="Get a license" width={420}>
           <div className="gallery__sheet-body">
             <p className="type-body">A license keeps every add-on you convert, for good.</p>
             <TextField mono placeholder="License key" />

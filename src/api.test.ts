@@ -19,7 +19,7 @@ describe("createTauriApi", () => {
     await api.convert("/tmp/x.crx");
     await api.addonRemove("a@b", true);
     await api.addonUpdate("a@b");
-    await api.checkoutUrl("mixed", "paywall", 3);
+    await api.checkoutUrl("paywall", 3);
     await api.licenseActivate("KEY");
     await api.settingsSet({ profile: "/p" });
     await api.appUpdateCheck();
@@ -28,7 +28,7 @@ describe("createTauriApi", () => {
       ["convert", { source: "/tmp/x.crx" }],
       ["addon_remove", { id: "a@b", restartFirefox: true }],
       ["addon_update", { id: "a@b" }],
-      ["checkout_url", { tier: "mixed", source: "paywall", installed: 3 }],
+      ["checkout_url", { source: "paywall", installed: 3 }],
       ["license_activate", { key: "KEY" }],
       // Every setting is an Option on the Rust side; unset ones go as null.
       ["settings_set", { firefox: null, profile: "/p", autoUpdate: null }],

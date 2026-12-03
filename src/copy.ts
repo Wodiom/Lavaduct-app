@@ -1,4 +1,4 @@
-import type { ConvertStage, FirefoxProfile, LicenseTier } from "./api";
+import type { ConvertStage, FirefoxProfile } from "./api";
 
 /*
  * The Mac app's words, ported. Where macOS says "this Mac", these say "this
@@ -61,25 +61,12 @@ export function removalWarning(name: string, days: number): string {
   return days <= 1 ? `${name} will be removed tomorrow` : `${name} will be removed in ${days} days`;
 }
 
-export interface TierInfo {
-  tier: LicenseTier;
-  name: string;
-  price: string;
-}
-
-/** The licenses that unlock Firefox. Safari's alone means nothing off macOS. */
-export const firefoxTiers: TierInfo[] = [
-  { tier: "firefox", name: "Firefox", price: "$19" },
-  { tier: "mixed", name: "Mixed", price: "$29" },
-];
-
-export function tierName(tier: LicenseTier): string {
-  return { firefox: "Firefox", safari: "Safari", mixed: "Mixed" }[tier];
-}
+/** The one license Lavaduct sells. */
+export const proLicense = { name: "Pro", price: "$19" };
 
 /** ActivationView's lines. */
 export const activationCopy = {
-  message: "A license makes its browser unlimited and keeps what you convert there. You pay once, with no subscription.",
+  message: "Pro makes Firefox unlimited and keeps what you convert there. You pay once, with no subscription.",
   haveKey: "Bought one already? Paste the key from your purchase email.",
   placeholder: "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX",
 };
