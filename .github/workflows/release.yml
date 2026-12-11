@@ -3,6 +3,15 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # Rebuilds a tag into its existing draft, e.g. after a failed upload.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to build, e.g. v1.0.0
+        required: true
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 permissions:
   contents: write
@@ -19,22 +28,31 @@ jobs:
       release-id: ${{ steps.draft.outputs.id }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
 
       - name: Check the tag matches the app version
         run: |
           version=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME doesn't match tauri.conf.json version $version. Run scripts/release.mjs."
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG doesn't match tauri.conf.json version $version. Run scripts/release.mjs."
             exit 1
           fi
 
+      # Takes the id from the release itself: the releases list can lag behind
+      # a draft that was just created.
       - name: Create the draft release
         id: draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --draft --generate-notes --title "Lavaduct ${GITHUB_REF_NAME#v}"
-          echo "id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .id")" >> "$GITHUB_OUTPUT"
+          id=$(gh release view "$TAG" --json databaseId --jq .databaseId 2>/dev/null || true)
+          if [ -z "$id" ]; then
+            id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" \
+              -f tag_name="$TAG" -f name="Lavaduct ${TAG#v}" -F draft=true -F generate_release_notes=true --jq .id)
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          [ -n "$id" ] || { echo "::error::No release id for $TAG"; exit 1; }
 
   build:
     needs: draft
@@ -52,6 +70,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
 
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
