@@ -48,7 +48,7 @@ final class LicenseManagerTests: XCTestCase {
         XCTAssertNil(status.tier)
         XCTAssertFalse(status.firefoxUnlimited)
         XCTAssertEqual(status.problem,
-                       "Your Mixed license key no longer works on this computer. License key is no longer active.")
+                       "Your Pro license key no longer works on this computer. License key is no longer active.")
         XCTAssertNil(f.store().load())
         XCTAssertNil(f.secrets.key)
     }
@@ -58,7 +58,7 @@ final class LicenseManagerTests: XCTestCase {
         let polar = FakePolar()
         polar.validates(stored.key, .failure(.unknownKey))
         let f = await LicenseFixture.checked(stored, polar: polar)
-        XCTAssertEqual(f.license.status().problem, "Your Firefox license key no longer works on this computer.")
+        XCTAssertEqual(f.license.status().problem, "Your Pro license key no longer works on this computer.")
     }
 
     func testGoodCheckRestartsTheGraceAndIsSaved() async throws {
@@ -128,7 +128,7 @@ final class LicenseManagerTests: XCTestCase {
         let polar = FakePolar()
         polar.activates(.success(PolarActivation(activationId: "act-sa", benefitId: LicenseFixtures.benefit(.safari))))
         let f = await LicenseFixture.checked(nil, polar: polar)
-        await assertThrows(.notForFirefox) { try await f.license.activate("SAFARI-KEY") }
+        await assertThrows(.forViaduct) { try await f.license.activate("SAFARI-KEY") }
         XCTAssertEqual(polar.deactivated, ["act-sa"])
         XCTAssertNil(f.store().load())
     }
@@ -294,7 +294,7 @@ final class LicenseManagerTests: XCTestCase {
         XCTAssertEqual(paywallTitle(freeLeft: 1, quota: 2), "Get a license")
     }
 
-    func testAFirefoxLicenseHidesTheBadge() async {
+    func testAProLicenseHidesTheBadge() async {
         var f = await LicenseFixture.checked(key(.mixed))
         XCTAssertNil(f.license.status().freeBadge)
         f = await LicenseFixture.checked(nil)

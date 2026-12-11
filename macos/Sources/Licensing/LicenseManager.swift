@@ -6,8 +6,8 @@ import SystemConfiguration
 // Keychain.
 //
 // One key per computer. Its tier comes from the benefit Polar sold it under:
-// Firefox and Mixed unlock Firefox, the only browser converted here. Without
-// one, Firefox follows the free plan (see `FreePlan`).
+// Pro (and the old Mixed license) unlocks Firefox, the only browser converted
+// here. Without one, Firefox follows the free plan (see `FreePlan`).
 //
 // Every launch checks the key with Polar. A key Polar turns down is dropped.
 // A key that can't be checked keeps working for 14 days from its last good
@@ -26,7 +26,7 @@ struct LicenseStatus: Equatable {
     /// Free conversions left before the paywall, and how many there were.
     var freeLeft: Int
     var freeQuota: Int
-    /// The note by the convert field, or nil under a Firefox license.
+    /// The note by the convert field, or nil under a Pro license.
     var freeBadge: String?
     /// The paywall's heading.
     var paywallTitle: String
@@ -208,14 +208,14 @@ final class LicenseManager: ObservableObject, @unchecked Sendable {
             summary: summary(firefoxUnlimited: unlimited, freeLeft: freeLeft, quota: freeQuota))
     }
 
-    /// The gate a conversion checks: a Firefox license always passes, the
+    /// The gate a conversion checks: a Pro license always passes, the
     /// free plan until its conversions are spent.
     func canConvert() -> Bool {
         firefoxUnlimited() || quota.remaining() > 0
     }
 
     /// Spends one free conversion, after one went through. Does nothing
-    /// under a Firefox license.
+    /// under a Pro license.
     func spendFreeConversion() {
         guard !firefoxUnlimited() else { return }
         quota.spend()
@@ -337,7 +337,7 @@ final class LicenseManager: ObservableObject, @unchecked Sendable {
         }
         guard tier.unlocksFirefox else {
             try? await polar.deactivate(key: key, activationId: activation.activationId)
-            throw LicenseError.notForFirefox
+            throw LicenseError.forViaduct
         }
         let added = StoredKey(key: key, activationId: activation.activationId, tier: tier, lastValidated: now())
         let replaced: StoredKey? = withState { state in

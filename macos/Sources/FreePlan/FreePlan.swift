@@ -3,7 +3,7 @@ import Foundation
 // Free plan: keeps a converted add-on for 7 days, warns at 3 and 1 days
 // left, then removes it.
 //
-// A Firefox (or Mixed) license keeps it. This owns that clock: the removal,
+// A Pro license keeps it. This owns that clock: the removal,
 // the warnings before it, and a note once it's gone. The add-ons themselves
 // live in the conversion history, reached through `FreeConversions`.
 
@@ -32,7 +32,7 @@ struct FreeAddon: Equatable, Sendable {
 protocol FreeConversions: AnyObject, Sendable {
     /// Every add-on that still has a removal date, due or not.
     func pendingRemovals() async -> [FreeAddon]
-    /// Clears every removal date: a Firefox license keeps them all.
+    /// Clears every removal date: a Pro license keeps them all.
     func keepAll() async
     /// Uninstalls every add-on due by `now`, without restarting Firefox, and
     /// forgets it. One that doesn't go keeps its record and date, for the

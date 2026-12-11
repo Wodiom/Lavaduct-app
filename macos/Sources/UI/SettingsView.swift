@@ -468,7 +468,7 @@ private struct ExtensionsPage: View {
                 .disabled(!licensed || model.setup == nil)
             if !licensed {
                 HStack(spacing: Theme.Space.sm) {
-                    StatusBadge(text: "FIREFOX", color: Theme.Colors.primary)
+                    StatusBadge(text: "PRO", color: Theme.Colors.primary)
                     Button("Unlock with a license", action: unlock)
                         .buttonStyle(.plain)
                         .font(Theme.Font.caption())

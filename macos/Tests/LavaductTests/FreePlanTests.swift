@@ -145,7 +145,7 @@ final class FreePlanTests: XCTestCase {
         XCTAssertEqual(h.plan.nextWake, now + hour)
     }
 
-    func testAFirefoxLicenseKeepsEveryAddon() async {
+    func testAProLicenseKeepsEveryAddon() async {
         let h = Harness(FakeConversions([addon(a, "Dark Reader", now - 60)]))
         h.license.unlimited = true
         let removed = await h.plan.runSync()

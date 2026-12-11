@@ -450,7 +450,7 @@ enum UITour {
         try await settings(.license, "free", "Free plan: key field and Buy a License") {
             data.reset(license: .free(1))
         }
-        try await settings(.license, "firefox-active", "Firefox license active") {
+        try await settings(.license, "pro-active", "Pro license active") {
             data.reset(installed: Fixtures.installed(freePlan: false), license: .firefox)
         }
         try await settings(.license, "problem", "The launch check dropped a key") {
@@ -773,7 +773,7 @@ extension LicenseStatus {
 
     static var problem: LicenseStatus {
         var status = free(0)
-        status.problem = "Your Firefox license key no longer works on this computer. The license key was revoked."
+        status.problem = "Your Pro license key no longer works on this computer. The license key was revoked."
         return status
     }
 

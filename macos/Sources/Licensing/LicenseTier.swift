@@ -1,7 +1,9 @@
 import Foundation
 
-/// What a license key buys. The raw values are stored in license.json and
-/// shown to the UI, so they never change.
+/// What a license key buys. The raw values are stored in license.json, so
+/// they never change. Lavaduct sells one license, Pro, under the Firefox
+/// tier; keys bought as Mixed, which once covered both apps, still unlock it
+/// and show as Pro. Safari keys are Viaduct's.
 enum LicenseTier: String, Codable, CaseIterable, Identifiable, Sendable {
     case firefox, safari, mixed
 
@@ -9,9 +11,8 @@ enum LicenseTier: String, Codable, CaseIterable, Identifiable, Sendable {
 
     var displayName: String {
         switch self {
-        case .firefox: return "Firefox"
+        case .firefox, .mixed: return "Pro"
         case .safari: return "Safari"
-        case .mixed: return "Mixed"
         }
     }
 

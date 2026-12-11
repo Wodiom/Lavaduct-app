@@ -111,7 +111,7 @@ components:
     monogram-tile: "26–28pt glass tile with the icon or the name's first letter."
     drop-glyph: "64pt glass tile with the puzzle piece in ember."
   status:
-    status-badge: "capsule, white text on a solid fill: green \"Installed in Firefox\" (with a check), ON, ACTIVE, the tier name; ember FIREFOX on the unlock line."
+    status-badge: "capsule, white text on a solid fill: green \"Installed in Firefox\" (with a check), ON, ACTIVE, the tier name (PRO); ember PRO on the unlock line."
     state-dot: "8pt dot: green running/installed, ash not running, red not installed."
     value-row: "18pt lead (dot or SF Symbol) → value → trailing control. Versions in mono."
     tier-row: "surface-elevated, sm radius, 52pt: browser app icons → name → price → Buy (primary when highlighted, with a 1.5pt ember edge). ACTIVE replaces price and Buy when owned."
