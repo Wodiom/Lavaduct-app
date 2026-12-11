@@ -1,8 +1,9 @@
 //! Polar license keys: activate, validate and deactivate, stored in the OS keyring.
 //!
-//! One key per computer. Its tier comes from the benefit Polar sold it under:
-//! Firefox and Mixed unlock Firefox, the only browser converted here. Without
-//! one, Firefox follows the free plan (see `free_plan`).
+//! One key per computer, unlocking Pro: Firefox, the only browser converted
+//! here, without the free plan's limits. Keys sold under the Mixed license,
+//! which covered both apps before Pro, unlock it too. Without one, Firefox
+//! follows the free plan (see `free_plan`).
 //!
 //! Every launch checks the key with Polar. A key Polar turns down is dropped.
 //! A key that can't be checked keeps working for 14 days from its last good
@@ -47,7 +48,7 @@ pub struct LicenseStatus {
     pub free_quota: u32,
     /// The License page's first line.
     pub summary: String,
-    /// The note by the convert field, or `None` under a Firefox license.
+    /// The note by the convert field, or `None` under a Pro license.
     pub free_badge: Option<String>,
     /// The paywall's heading.
     pub paywall_title: String,
@@ -169,14 +170,14 @@ impl LicenseManager {
         }
     }
 
-    /// The gate a conversion checks: a Firefox license always passes, the
-    /// free plan until its conversions are spent.
+    /// The gate a conversion checks: a Pro license always passes, the free
+    /// plan until its conversions are spent.
     pub fn can_convert(&self) -> bool {
         self.firefox_unlimited() || self.quota.remaining() > 0
     }
 
     /// Spends one free conversion, after one went through. Does nothing
-    /// under a Firefox license.
+    /// under a Pro license.
     pub fn spend_free_conversion(&self) {
         if !self.firefox_unlimited() {
             self.quota.spend();
@@ -199,7 +200,7 @@ impl LicenseManager {
     }
 
     fn unlocks_firefox(key: Option<&StoredKey>, now: DateTime<Utc>) -> bool {
-        key.is_some_and(|k| k.tier.unlocks_firefox() && k.is_usable(now))
+        key.is_some_and(|k| k.is_usable(now))
     }
 
     /// The launch check.
@@ -227,14 +228,11 @@ impl LicenseManager {
                     self.store.save(state.key.as_ref());
                 }
                 Answer::Refused(reason) => {
-                    let message = format!(
-                        "Your {} license key no longer works on this computer.",
-                        checked.tier.display_name()
-                    );
+                    let message = "Your Pro license key no longer works on this computer.";
                     state.key = None;
                     state.problem = Some(match reason {
                         Some(reason) => format!("{message} {reason}"),
-                        None => message,
+                        None => message.into(),
                     });
                     self.store.save(None);
                 }
@@ -297,14 +295,15 @@ impl LicenseManager {
         let activation = self.polar.activate(key, &self.label).await?;
         let Some(tier) = LicenseTier::from_benefit(&activation.benefit_id, &self.benefit_ids)
         else {
-            // A key for another product on the same Polar account.
+            // A Viaduct for Mac key, or one for another product on the same
+            // Polar account.
             let _ = self.polar.deactivate(key, &activation.activation_id).await;
-            return Err(LicenseError::NotForThisApp);
+            return Err(if activation.benefit_id == config::VIADUCT_BENEFIT_ID {
+                LicenseError::ForViaduct
+            } else {
+                LicenseError::NotForThisApp
+            });
         };
-        if !tier.unlocks_firefox() {
-            let _ = self.polar.deactivate(key, &activation.activation_id).await;
-            return Err(LicenseError::NotForFirefox);
-        }
         let added = StoredKey {
             key: key.to_string(),
             activation_id: activation.activation_id,
@@ -401,16 +400,15 @@ pub struct CheckoutUsage {
     pub days: i64,
 }
 
-/// The tier's Polar checkout. The utm_* items are anonymous usage counts;
-/// Polar attaches them to the checkout's metadata, which carries over to the
+/// Pro's Polar checkout. The utm_* items are anonymous usage counts; Polar
+/// attaches them to the checkout's metadata, which carries over to the
 /// order. Keep this list in sync with the privacy page.
 pub fn tracked_checkout_url(
-    tier: LicenseTier,
     source: CheckoutSource,
     usage: CheckoutUsage,
     app_version: &str,
 ) -> String {
-    let link = config::checkout_link(tier);
+    let link = config::CHECKOUT_LINK;
     let Ok(mut url) = reqwest::Url::parse(link) else {
         return link.to_string();
     };
@@ -503,8 +501,8 @@ pub fn firefox_unlimited<R: Runtime>(app: &AppHandle<R>) -> bool {
         .is_some_and(|license| license.firefox_unlimited())
 }
 
-/// The free-plan gate the engine checks before a conversion: a Firefox
-/// license always passes, the free plan until its 2 conversions are spent.
+/// The free-plan gate the engine checks before a conversion: a Pro license
+/// always passes, the free plan until its 2 conversions are spent.
 /// True until `free_plan::start` has loaded the license, so a conversion
 /// is never refused for want of an answer.
 pub fn can_convert<R: Runtime>(app: &AppHandle<R>) -> bool {
@@ -513,7 +511,7 @@ pub fn can_convert<R: Runtime>(app: &AppHandle<R>) -> bool {
 }
 
 /// Spends one free conversion. The engine calls it after a conversion went
-/// through; it does nothing under a Firefox license.
+/// through; it does nothing under a Pro license.
 pub fn spend_free_conversion<R: Runtime>(app: &AppHandle<R>) {
     if let Some(license) = app.try_state::<SharedLicense>() {
         license.spend_free_conversion();
@@ -566,12 +564,9 @@ pub async fn license_deactivate<R: Runtime>(app: AppHandle<R>) -> Result<(), Str
 #[tauri::command]
 pub fn checkout_url<R: Runtime>(
     app: AppHandle<R>,
-    tier: String,
     source: Option<String>,
     installed: Option<u32>,
-) -> Result<String, String> {
-    let tier =
-        LicenseTier::parse(&tier).ok_or_else(|| format!("Unknown license tier \"{tier}\"."))?;
+) -> String {
     let source = match source.as_deref() {
         Some("paywall") => CheckoutSource::Paywall,
         _ => CheckoutSource::Settings,
@@ -581,12 +576,7 @@ pub fn checkout_url<R: Runtime>(
         installed: installed.unwrap_or(0),
         days: days_installed(&app),
     };
-    Ok(tracked_checkout_url(
-        tier,
-        source,
-        usage,
-        &app.package_info().version.to_string(),
-    ))
+    tracked_checkout_url(source, usage, &app.package_info().version.to_string())
 }
 
 #[cfg(test)]
@@ -605,25 +595,28 @@ pub(crate) mod tests {
         Duration::days(1)
     }
 
+    const PRO_BENEFIT: &str = "benefit-pro";
+    /// The Mixed license's, which isn't sold anymore.
+    const MIXED_BENEFIT: &str = "benefit-mixed";
+
     fn benefit_ids() -> Vec<(LicenseTier, String)> {
         vec![
-            (LicenseTier::Firefox, "benefit-firefox".into()),
-            (LicenseTier::Safari, "benefit-safari".into()),
-            (LicenseTier::Mixed, "benefit-mixed".into()),
+            (LicenseTier::Pro, PRO_BENEFIT.into()),
+            (LicenseTier::Pro, MIXED_BENEFIT.into()),
         ]
     }
 
-    fn benefit(tier: LicenseTier) -> String {
-        format!("benefit-{}", tier.name())
+    fn benefit() -> String {
+        PRO_BENEFIT.into()
     }
 
-    pub(crate) fn key(tier: LicenseTier, validated: DateTime<Utc>) -> StoredKey {
+    pub(crate) fn key(validated: DateTime<Utc>) -> StoredKey {
         static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         StoredKey {
             key: format!("TEST-{n}"),
             activation_id: format!("activation-{n}"),
-            tier,
+            tier: LicenseTier::Pro,
             last_validated: validated,
         }
     }
@@ -752,16 +745,10 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn firefox_and_mixed_keys_unlock_firefox_and_safari_doesnt() {
-        for (tier, unlimited) in [
-            (LicenseTier::Firefox, true),
-            (LicenseTier::Mixed, true),
-            (LicenseTier::Safari, false),
-        ] {
-            let f = checked(Some(key(tier, now())), offline()).await;
-            assert_eq!(f.license.firefox_unlimited(), unlimited, "{tier:?}");
-            assert_eq!(f.license.status().tier, Some(tier));
-        }
+    async fn a_pro_key_unlocks_firefox() {
+        let f = checked(Some(key(now())), offline()).await;
+        assert!(f.license.firefox_unlimited());
+        assert_eq!(f.license.status().tier, Some(LicenseTier::Pro));
         let f = checked(None, offline()).await;
         assert!(!f.license.firefox_unlimited());
         assert!(f.license.has_launch_answer());
@@ -769,19 +756,19 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn the_saved_key_counts_before_the_launch_check_answers() {
-        let f = fixture(Some(key(LicenseTier::Firefox, now())), offline());
+        let f = fixture(Some(key(now())), offline());
         assert!(!f.license.has_launch_answer());
         assert!(f.license.firefox_unlimited());
     }
 
     #[tokio::test]
     async fn offline_launch_keeps_a_key_for_fourteen_days() {
-        let fresh = key(LicenseTier::Firefox, now() - day() * 13);
+        let fresh = key(now() - day() * 13);
         let f = checked(Some(fresh.clone()), offline()).await;
         assert!(f.license.firefox_unlimited());
         assert_eq!(f.license.status().problem, None);
 
-        let stale = key(LicenseTier::Firefox, now() - day() * 15);
+        let stale = key(now() - day() * 15);
         let f = checked(Some(stale.clone()), offline()).await;
         assert!(!f.license.firefox_unlimited());
         assert_eq!(
@@ -797,7 +784,7 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn rejected_key_is_dropped_with_polars_words() {
-        let stored = key(LicenseTier::Mixed, now());
+        let stored = key(now());
         let polar = offline();
         polar.validates(
             &stored.key,
@@ -812,7 +799,7 @@ pub(crate) mod tests {
         assert_eq!(
             status.problem.as_deref(),
             Some(
-                "Your Mixed license key no longer works on this computer. License key is no longer active."
+                "Your Pro license key no longer works on this computer. License key is no longer active."
             )
         );
         assert_eq!(f.store().load(), None);
@@ -821,30 +808,30 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn unknown_key_on_launch_is_dropped() {
-        let stored = key(LicenseTier::Firefox, now());
+        let stored = key(now());
         let polar = offline();
         polar.validates(&stored.key, Err(LicenseError::UnknownKey));
         let f = checked(Some(stored), polar).await;
         assert_eq!(
             f.license.status().problem.as_deref(),
-            Some("Your Firefox license key no longer works on this computer.")
+            Some("Your Pro license key no longer works on this computer.")
         );
     }
 
     #[tokio::test]
     async fn good_check_restarts_the_grace_and_is_saved() {
-        let stored = key(LicenseTier::Firefox, now() - day() * 10);
+        let stored = key(now() - day() * 10);
         let polar = offline();
-        polar.validates(&stored.key, Ok(benefit(LicenseTier::Mixed)));
+        polar.validates(&stored.key, Ok(benefit()));
         let f = checked(Some(stored.clone()), polar).await;
         let saved = f.store().load().unwrap();
         assert_eq!(saved.last_validated, now());
-        assert_eq!(saved.tier, LicenseTier::Mixed);
+        assert_eq!(saved.tier, LicenseTier::Pro);
     }
 
     #[tokio::test]
     async fn unknown_benefit_on_launch_keeps_the_key_as_it_was() {
-        let stored = key(LicenseTier::Firefox, now() - day() * 10);
+        let stored = key(now() - day() * 10);
         let polar = offline();
         polar.validates(&stored.key, Ok("benefit-nobody-configured".into()));
         let f = checked(Some(stored.clone()), polar).await;
@@ -859,13 +846,13 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn key_added_during_the_launch_check_is_kept() {
-        let slow = key(LicenseTier::Firefox, now());
+        let slow = key(now());
         let polar = offline();
         polar.slow_keys.lock().unwrap().insert(slow.key.clone());
         polar.validates(&slow.key, Err(LicenseError::Rejected("Revoked.".into())));
         polar.activates(Ok(PolarActivation {
             activation_id: "act-new".into(),
-            benefit_id: benefit(LicenseTier::Mixed),
+            benefit_id: benefit(),
         }));
         let f = fixture(Some(slow), polar);
 
@@ -880,7 +867,7 @@ pub(crate) mod tests {
         check.await.unwrap();
 
         assert_eq!(f.store().load().map(|k| k.key).as_deref(), Some("NEW-KEY"));
-        assert_eq!(f.license.status().tier, Some(LicenseTier::Mixed));
+        assert_eq!(f.license.status().tier, Some(LicenseTier::Pro));
         assert_eq!(f.license.status().problem, None);
     }
 
@@ -889,7 +876,7 @@ pub(crate) mod tests {
         let polar = offline();
         polar.activates(Ok(PolarActivation {
             activation_id: "act-9".into(),
-            benefit_id: benefit(LicenseTier::Firefox),
+            benefit_id: benefit(),
         }));
         let f = checked(None, polar).await;
         f.license.activate("  NEW-KEY\n").await.unwrap();
@@ -899,7 +886,7 @@ pub(crate) mod tests {
             Some(StoredKey {
                 key: "NEW-KEY".into(),
                 activation_id: "act-9".into(),
-                tier: LicenseTier::Firefox,
+                tier: LicenseTier::Pro,
                 last_validated: now(),
             })
         );
@@ -925,16 +912,18 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn safari_key_gives_its_activation_back() {
+    async fn viaduct_key_gives_its_activation_back_and_points_to_viaduct() {
         let polar = offline();
         polar.activates(Ok(PolarActivation {
             activation_id: "act-sa".into(),
-            benefit_id: benefit(LicenseTier::Safari),
+            benefit_id: config::VIADUCT_BENEFIT_ID.into(),
         }));
         let f = checked(None, polar).await;
+        let error = f.license.activate("VIADUCT-KEY").await.unwrap_err();
+        assert_eq!(error, LicenseError::ForViaduct);
         assert_eq!(
-            f.license.activate("SAFARI-KEY").await,
-            Err(LicenseError::NotForFirefox)
+            error.to_string(),
+            "That key is for Viaduct for Mac. Lavaduct needs a Pro license."
         );
         assert_eq!(*f.polar.deactivated.lock().unwrap(), ["act-sa"]);
         assert_eq!(f.store().load(), None);
@@ -972,7 +961,7 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn same_key_twice_uses_no_second_activation() {
-        let stored = key(LicenseTier::Firefox, now());
+        let stored = key(now());
         let f = checked(Some(stored.clone()), offline()).await;
         assert_eq!(
             f.license.activate(&stored.key).await,
@@ -983,26 +972,28 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn a_new_key_replaces_the_old_one_and_frees_its_activation() {
-        let old = key(LicenseTier::Firefox, now());
+        let old = key(now());
         let polar = offline();
         polar.activates(Ok(PolarActivation {
             activation_id: "act-mx".into(),
-            benefit_id: benefit(LicenseTier::Mixed),
+            benefit_id: MIXED_BENEFIT.into(),
         }));
         let f = checked(Some(old.clone()), polar).await;
         f.license.activate("MIXED-KEY").await.unwrap();
         assert_eq!(*f.polar.deactivated.lock().unwrap(), [old.activation_id]);
         assert_eq!(f.store().load().unwrap().key, "MIXED-KEY");
-        assert_eq!(f.license.status().problem, None);
+        let status = f.license.status();
+        assert_eq!(status.tier, Some(LicenseTier::Pro), "a Mixed key is Pro");
+        assert!(status.firefox_unlimited);
+        assert_eq!(status.problem, None);
     }
 
     #[tokio::test]
     async fn pasted_key_past_its_grace_is_checked_again() {
-        let stale = key(LicenseTier::Firefox, now() - day() * 15);
+        let stale = key(now() - day() * 15);
         let f = checked(Some(stale.clone()), offline()).await;
         assert!(!f.license.firefox_unlimited());
-        f.polar
-            .validates(&stale.key, Ok(benefit(LicenseTier::Firefox)));
+        f.polar.validates(&stale.key, Ok(benefit()));
         f.license.activate(&stale.key).await.unwrap();
         assert_eq!(f.store().load().unwrap().last_validated, now());
         assert!(f.license.firefox_unlimited());
@@ -1015,7 +1006,7 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn pasted_key_past_its_grace_is_dropped_when_polar_says_no() {
-        let stale = key(LicenseTier::Firefox, now() - day() * 15);
+        let stale = key(now() - day() * 15);
         let f = checked(Some(stale.clone()), offline()).await;
         f.polar.validates(
             &stale.key,
@@ -1035,7 +1026,7 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn pasted_key_past_its_grace_stays_when_still_offline() {
-        let stale = key(LicenseTier::Firefox, now() - day() * 15);
+        let stale = key(now() - day() * 15);
         let f = checked(Some(stale.clone()), offline()).await;
         assert_eq!(
             f.license.activate(&stale.key).await,
@@ -1046,7 +1037,7 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn removing_the_key_offline_drops_it_and_says_the_activation_wasnt_freed() {
-        let stored = key(LicenseTier::Firefox, now());
+        let stored = key(now());
         let polar = offline();
         *polar.deactivate_result.lock().unwrap() = Some(LicenseError::Unreachable);
         let f = checked(Some(stored.clone()), polar).await;
@@ -1061,7 +1052,7 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn removing_the_stale_key_clears_its_problem() {
-        let stale = key(LicenseTier::Firefox, now() - day() * 15);
+        let stale = key(now() - day() * 15);
         let f = checked(Some(stale), offline()).await;
         assert!(f.license.status().problem.is_some());
         f.license.deactivate().await;
@@ -1075,24 +1066,14 @@ pub(crate) mod tests {
             installed: 5,
             days: 9,
         };
-        let url = tracked_checkout_url(
-            LicenseTier::Firefox,
-            CheckoutSource::Paywall,
-            usage,
-            "1.0.0",
-        );
-        assert!(url.starts_with(config::checkout_link(LicenseTier::Firefox)));
+        let url = tracked_checkout_url(CheckoutSource::Paywall, usage, "1.0.0");
+        assert!(url.starts_with(config::CHECKOUT_LINK));
         assert!(url.contains("utm_source=app"));
         assert!(url.contains("utm_medium=paywall"));
         assert!(url.contains("utm_content=conversions-2_installed-5_days-9"));
         assert!(url.contains(&format!("utm_term=app-1.0.0_{}", std::env::consts::OS)));
         let clock_skew = CheckoutUsage { days: -1, ..usage };
-        let url = tracked_checkout_url(
-            LicenseTier::Mixed,
-            CheckoutSource::Settings,
-            clock_skew,
-            "1.0.0",
-        );
+        let url = tracked_checkout_url(CheckoutSource::Settings, clock_skew, "1.0.0");
         assert!(url.contains("utm_medium=settings"));
         assert!(url.contains("days-0"));
     }
@@ -1113,8 +1094,8 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn a_firefox_key_converts_without_spending() {
-        let f = checked(Some(key(LicenseTier::Firefox, now())), offline()).await;
+    async fn a_pro_key_converts_without_spending() {
+        let f = checked(Some(key(now())), offline()).await;
         f.license.spend_free_conversion();
         f.license.spend_free_conversion();
         f.license.spend_free_conversion();
@@ -1127,20 +1108,8 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn a_safari_key_leaves_firefox_on_the_free_plan() {
-        let f = checked(Some(key(LicenseTier::Safari, now())), offline()).await;
-        f.license.spend_free_conversion();
-        f.license.spend_free_conversion();
-        assert!(!f.license.can_convert());
-        assert_eq!(
-            crate::free_plan::removal_date(f.license.firefox_unlimited(), now()),
-            Some(now() + day() * 7)
-        );
-    }
-
-    #[tokio::test]
     async fn a_stale_key_past_its_grace_falls_back_to_the_quota() {
-        let f = checked(Some(key(LicenseTier::Mixed, now() - day() * 15)), offline()).await;
+        let f = checked(Some(key(now() - day() * 15)), offline()).await;
         f.license.spend_free_conversion();
         f.license.spend_free_conversion();
         assert!(!f.license.can_convert());
@@ -1175,8 +1144,8 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn a_firefox_license_hides_the_badge() {
-        let f = checked(Some(key(LicenseTier::Mixed, now())), offline()).await;
+    async fn a_pro_license_hides_the_badge() {
+        let f = checked(Some(key(now())), offline()).await;
         assert_eq!(f.license.status().free_badge, None);
         let f = checked(None, offline()).await;
         assert_eq!(

@@ -12,7 +12,7 @@ import {
 } from "../api";
 
 export const licensed: LicenseStatus = {
-  tier: "firefox",
+  tier: "pro",
   keyHint: "651751",
   firefoxUnlimited: true,
   problem: null,
@@ -88,7 +88,7 @@ export function fakeApi(overrides: Partial<Api> = {}) {
     licenseStatus: vi.fn(async () => licensed),
     licenseActivate: vi.fn(async () => licensed),
     licenseDeactivate: vi.fn(async () => {}),
-    checkoutUrl: vi.fn(async (tier: string) => `https://buy.polar.sh/${tier}`),
+    checkoutUrl: vi.fn(async () => "https://buy.polar.sh/pro"),
     onConvertProgress: vi.fn(listen(progress)),
     onInstalledChanged: vi.fn(listen(changed)),
     onFreePlanWarning: vi.fn(async () => () => {}),

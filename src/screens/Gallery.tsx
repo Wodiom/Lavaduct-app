@@ -194,7 +194,7 @@ function Pane({ theme }: { theme: Theme }) {
             3 days left
           </Badge>
           <Badge tone="green">ACTIVE</Badge>
-          <Badge tone="lava">FIREFOX</Badge>
+          <Badge tone="lava">PRO</Badge>
           <Badge tone="neutral">FREE</Badge>
         </div>
         <div className="gallery__line">

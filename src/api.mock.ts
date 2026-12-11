@@ -24,7 +24,7 @@ import {
  * screen can be opened and screenshotted without the shell. `?mock=` picks a
  * starting state:
  *
- *   licensed   a Firefox license, two add-ons kept for good (the default)
+ *   licensed   a Pro license, two add-ons kept for good (the default)
  *   free       no license, two add-ons on the free plan's clock
  *   spent      as free, with both free conversions used
  *   empty      nothing converted yet, no license
@@ -78,7 +78,7 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
   const quota = 2;
   // LicenseManager's lines for a status, so the mock reads like the real thing.
   const licensed = (keyHint: string): LicenseStatus => ({
-    tier: "firefox",
+    tier: "pro",
     keyHint,
     firefoxUnlimited: true,
     problem: null,
@@ -290,7 +290,7 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
       window.open("https://chromewebstore.google.com/", "_blank", "noopener");
     },
     storeRequestTake: async () => null,
-    checkoutUrl: async (tier, source, count) => `https://buy.polar.sh/viaduct-${tier}?source=${source}&installed=${count}`,
+    checkoutUrl: async (source, count) => `https://buy.polar.sh/lavaduct-pro?source=${source}&installed=${count}`,
 
     onConvertProgress: (handler) => add(progressHandlers, handler),
     onInstalledChanged: (handler) => add(changedHandlers, handler),

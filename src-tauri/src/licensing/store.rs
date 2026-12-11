@@ -8,45 +8,18 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
-/// What a license key buys. The names are stored in license.json and sent to
-/// the UI, so they never change.
+/// What a license key buys: Lavaduct sells one license, Pro. Its name is
+/// stored in license.json and sent to the UI, so it never changes. Keys
+/// saved before Pro still read: they were stored as the Firefox license or
+/// the Mixed one, which covered both apps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LicenseTier {
-    Firefox,
-    Safari,
-    Mixed,
+    #[serde(alias = "firefox", alias = "mixed")]
+    Pro,
 }
 
 impl LicenseTier {
-    pub const ALL: [LicenseTier; 3] = [Self::Firefox, Self::Safari, Self::Mixed];
-
-    pub fn display_name(self) -> &'static str {
-        match self {
-            Self::Firefox => "Firefox",
-            Self::Safari => "Safari",
-            Self::Mixed => "Mixed",
-        }
-    }
-
-    /// Whether Firefox converts without the free-plan limits under this
-    /// tier. Firefox is the only browser Lavaduct converts to.
-    pub fn unlocks_firefox(self) -> bool {
-        matches!(self, Self::Firefox | Self::Mixed)
-    }
-
-    pub fn parse(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|tier| tier.name() == name)
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Firefox => "firefox",
-            Self::Safari => "safari",
-            Self::Mixed => "mixed",
-        }
-    }
-
     /// Matches a Polar benefit ID to its tier. Keys from any other benefit
     /// (another product on the same organization) give `None`.
     pub fn from_benefit(benefit_id: &str, benefit_ids: &[(LicenseTier, String)]) -> Option<Self> {
@@ -298,7 +271,7 @@ pub(crate) mod tests {
     fn keys_round_trip_with_the_key_in_the_keyring() {
         let dir = temp_dir();
         let secrets = std::sync::Arc::new(MemorySecret::default());
-        let saved = key("S", LicenseTier::Firefox);
+        let saved = key("S", LicenseTier::Pro);
         store(&dir, &secrets).save(Some(&saved));
         assert_eq!(store(&dir, &secrets).load(), Some(saved));
         assert_eq!(secrets.key.lock().unwrap().as_deref(), Some("S"));
@@ -316,7 +289,7 @@ pub(crate) mod tests {
             refuse: true,
             ..Default::default()
         });
-        let saved = key("F", LicenseTier::Mixed);
+        let saved = key("F", LicenseTier::Pro);
         store(&dir, &secrets).save(Some(&saved));
         assert_eq!(store(&dir, &secrets).load(), Some(saved));
     }
@@ -325,7 +298,7 @@ pub(crate) mod tests {
     fn removed_keys_stay_removed() {
         let dir = temp_dir();
         let secrets = std::sync::Arc::new(MemorySecret::default());
-        store(&dir, &secrets).save(Some(&key("S", LicenseTier::Firefox)));
+        store(&dir, &secrets).save(Some(&key("S", LicenseTier::Pro)));
         store(&dir, &secrets).save(None);
         assert_eq!(store(&dir, &secrets).load(), None);
         assert_eq!(*secrets.key.lock().unwrap(), None);
@@ -335,7 +308,7 @@ pub(crate) mod tests {
     fn a_file_without_its_keyring_entry_is_no_key() {
         let dir = temp_dir();
         let secrets = std::sync::Arc::new(MemorySecret::default());
-        store(&dir, &secrets).save(Some(&key("S", LicenseTier::Firefox)));
+        store(&dir, &secrets).save(Some(&key("S", LicenseTier::Pro)));
         *secrets.key.lock().unwrap() = None;
         assert_eq!(store(&dir, &secrets).load(), None);
     }
@@ -359,7 +332,7 @@ pub(crate) mod tests {
         let secrets = std::sync::Arc::new(MemorySecret::default());
         let broken = r#"{"tier":"firefox","activ"#;
         fs::write(dir.join("license.json"), broken).unwrap();
-        let saved = key("S", LicenseTier::Firefox);
+        let saved = key("S", LicenseTier::Pro);
         store(&dir, &secrets).save(Some(&saved));
         assert_eq!(store(&dir, &secrets).load(), Some(saved));
         let aside: Vec<_> = fs::read_dir(&dir)
@@ -383,7 +356,7 @@ pub(crate) mod tests {
         for t in second..=second + 60 {
             fs::write(dir.join(format!("license.json.unreadable-{t}")), b"").unwrap();
         }
-        store(&dir, &secrets).save(Some(&key("S", LicenseTier::Firefox)));
+        store(&dir, &secrets).save(Some(&key("S", LicenseTier::Pro)));
         assert_eq!(
             fs::read_to_string(dir.join("license.json")).unwrap(),
             broken
@@ -393,17 +366,12 @@ pub(crate) mod tests {
     #[test]
     fn benefit_id_picks_the_tier() {
         let ids = vec![
-            (LicenseTier::Firefox, "b-ff".to_string()),
-            (LicenseTier::Safari, "b-sa".to_string()),
-            (LicenseTier::Mixed, "b-mx".to_string()),
+            (LicenseTier::Pro, "b-pro".to_string()),
+            (LicenseTier::Pro, "b-mixed".to_string()),
         ];
         assert_eq!(
-            LicenseTier::from_benefit("b-sa", &ids),
-            Some(LicenseTier::Safari)
-        );
-        assert_eq!(
-            LicenseTier::from_benefit("b-mx", &ids),
-            Some(LicenseTier::Mixed)
+            LicenseTier::from_benefit("b-mixed", &ids),
+            Some(LicenseTier::Pro)
         );
         assert_eq!(
             LicenseTier::from_benefit("another-apps-benefit", &ids),
@@ -412,16 +380,9 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn firefox_and_mixed_unlock_firefox() {
-        assert!(LicenseTier::Firefox.unlocks_firefox());
-        assert!(LicenseTier::Mixed.unlocks_firefox());
-        assert!(!LicenseTier::Safari.unlocks_firefox());
-    }
-
-    #[test]
     fn offline_grace_ends_at_fourteen_days() {
         let checked = DateTime::from_timestamp(1_793_664_000, 0).unwrap();
-        let mut stored = key("K", LicenseTier::Safari);
+        let mut stored = key("K", LicenseTier::Pro);
         stored.last_validated = checked;
         assert!(stored.is_usable(checked + Duration::days(14) - Duration::seconds(60)));
         assert!(!stored.is_usable(checked + Duration::days(14)));
@@ -430,18 +391,31 @@ pub(crate) mod tests {
     #[test]
     fn masked_key_shows_the_last_six() {
         assert_eq!(
-            key("ABCD-1234-EFGH", LicenseTier::Firefox).masked_key(),
+            key("ABCD-1234-EFGH", LicenseTier::Pro).masked_key(),
             "••••4-EFGH"
         );
-        assert_eq!(key("K", LicenseTier::Firefox).masked_key(), "••••K");
+        assert_eq!(key("K", LicenseTier::Pro).masked_key(), "••••K");
     }
 
     #[test]
-    fn tier_names_are_stable() {
-        for tier in LicenseTier::ALL {
-            assert_eq!(LicenseTier::parse(tier.name()), Some(tier));
-            assert_eq!(serde_json::to_value(tier).unwrap(), tier.name());
+    fn keys_saved_as_firefox_or_mixed_load_as_pro() {
+        for (old, name) in [("tier-firefox", "firefox"), ("tier-mixed", "mixed")] {
+            let dir = temp_dir();
+            let secrets = std::sync::Arc::new(MemorySecret::default());
+            *secrets.key.lock().unwrap() = Some(old.into());
+            fs::write(
+                dir.join("license.json"),
+                format!(
+                    r#"{{"tier":"{name}","activationId":"act","lastValidated":"2026-11-03T00:00:00Z"}}"#
+                ),
+            )
+            .unwrap();
+            assert_eq!(
+                store(&dir, &secrets).load().map(|k| k.tier),
+                Some(LicenseTier::Pro),
+                "{name}"
+            );
         }
-        assert_eq!(LicenseTier::parse("pro"), None);
+        assert_eq!(serde_json::to_value(LicenseTier::Pro).unwrap(), "pro");
     }
 }

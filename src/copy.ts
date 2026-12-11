@@ -1,4 +1,4 @@
-import type { ConvertStage, FirefoxProfile, LicenseTier } from "./api";
+import type { ConvertStage, FirefoxProfile } from "./api";
 
 /*
  * The Mac app's words, ported. Where macOS says "this Mac", these say "this
@@ -56,9 +56,8 @@ export function removalWarning(name: string, days: number): string {
   return days <= 1 ? `${name} will be removed tomorrow` : `${name} will be removed in ${days} days`;
 }
 
-export function tierName(tier: LicenseTier): string {
-  return { firefox: "Firefox", safari: "Safari", mixed: "Mixed" }[tier];
-}
+/** The one license Lavaduct sells. */
+export const licenseName = "Pro";
 
 /** The license key field's placeholder. */
 export const keyPlaceholder = "Paste the key from your purchase email.";

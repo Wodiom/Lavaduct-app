@@ -93,7 +93,8 @@ export interface EngineStatus {
   usable: boolean;
 }
 
-export type LicenseTier = "firefox" | "safari" | "mixed";
+/** Lavaduct sells one license, Pro. */
+export type LicenseTier = "pro";
 
 export interface LicenseStatus {
   tier: LicenseTier | null;
@@ -197,8 +198,8 @@ export interface Api {
   licenseStatus(): Promise<LicenseStatus>;
   licenseActivate(key: string): Promise<LicenseStatus>;
   licenseDeactivate(): Promise<void>;
-  /** `installed`: how many add-ons are converted, reported with the purchase. */
-  checkoutUrl(tier: LicenseTier, source: CheckoutSource, installed: number): Promise<string>;
+  /** Pro's checkout. `installed`: how many add-ons are converted, reported with the purchase. */
+  checkoutUrl(source: CheckoutSource, installed: number): Promise<string>;
   /** Null when this is the newest Lavaduct. */
   appUpdateCheck(): Promise<AppUpdate | null>;
   /** Downloads and installs the update, then relaunches. */
@@ -270,7 +271,7 @@ export function createTauriApi(): Api {
     licenseStatus: () => call("license_status"),
     licenseActivate: (key) => call("license_activate", { key }),
     licenseDeactivate: () => call("license_deactivate"),
-    checkoutUrl: (tier, source, installed) => call("checkout_url", { tier, source, installed }),
+    checkoutUrl: (source, installed) => call("checkout_url", { source, installed }),
     appUpdateCheck: () => call("app_update_check"),
     appUpdateInstall: () => call("app_update_install"),
     storeButtonStatus: () => call("store_button_status"),

@@ -4,11 +4,11 @@ import { fakeApi, freePlan, licensed, renderWith } from "../test/fakeApi";
 import { ActivationSheet, LicensePage } from "./License";
 
 describe("LicensePage", () => {
-  it("shows a license: what it unlocks, its tier and the key's tail, and no key field or Buy", () => {
+  it("shows a license: what it unlocks, Pro and the key's tail, and no key field or Buy", () => {
     const { api } = fakeApi();
     renderWith(api, <LicensePage license={licensed} installed={2} onLicense={() => {}} />);
     expect(screen.getByText("Firefox is unlimited on this computer.")).toBeInTheDocument();
-    expect(screen.getByText("FIREFOX")).toBeInTheDocument();
+    expect(screen.getByText("PRO")).toBeInTheDocument();
     expect(screen.getByLabelText("Key ending in 651751")).toHaveTextContent("••••651751");
     expect(screen.queryByLabelText("License key")).toBeNull();
     expect(screen.queryByRole("button", { name: "Buy a License" })).toBeNull();
@@ -18,20 +18,20 @@ describe("LicensePage", () => {
     const { api } = fakeApi({ licenseStatus: vi.fn(async () => freePlan) });
     const onLicense = vi.fn();
     renderWith(api, <LicensePage license={licensed} installed={2} onLicense={onLicense} />);
-    fireEvent.click(screen.getByRole("button", { name: "Remove the Firefox license" }));
-    expect(screen.getByRole("dialog", { name: "Remove the Firefox license from this computer?" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Remove the Pro license" }));
+    expect(screen.getByRole("dialog", { name: "Remove the Pro license from this computer?" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(onLicense).toHaveBeenCalledWith(freePlan));
     expect(api.licenseDeactivate).toHaveBeenCalledOnce();
   });
 
-  it("on the free plan buys the Firefox license, with the checkout for settings", async () => {
+  it("on the free plan buys Pro, with the checkout for settings", async () => {
     const { api } = fakeApi();
     renderWith(api, <LicensePage license={freePlan} installed={3} onLicense={() => {}} />);
     expect(screen.getByText(freePlan.summary)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Buy a License" }));
-    await waitFor(() => expect(api.openUrl).toHaveBeenCalledWith("https://buy.polar.sh/firefox"));
-    expect(api.checkoutUrl).toHaveBeenCalledWith("firefox", "settings", 3);
+    await waitFor(() => expect(api.openUrl).toHaveBeenCalledWith("https://buy.polar.sh/pro"));
+    expect(api.checkoutUrl).toHaveBeenCalledWith("settings", 3);
   });
 
   it("activates a typed key and keeps it in the field when the server says no", async () => {
@@ -73,7 +73,7 @@ describe("LicensePage", () => {
 });
 
 describe("ActivationSheet", () => {
-  it("buys the Firefox license from the paywall", async () => {
+  it("buys Pro from the paywall", async () => {
     const { api } = fakeApi();
     renderWith(
       api,
@@ -87,7 +87,7 @@ describe("ActivationSheet", () => {
     );
     expect(screen.getByRole("heading", { name: "You've used your 2 free conversions" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Buy a License" }));
-    await waitFor(() => expect(api.checkoutUrl).toHaveBeenCalledWith("firefox", "paywall", 4));
+    await waitFor(() => expect(api.checkoutUrl).toHaveBeenCalledWith("paywall", 4));
   });
 
   it("closes once a key unlocks Firefox, and on Not Now", async () => {

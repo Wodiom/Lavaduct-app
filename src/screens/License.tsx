@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useApi, type CheckoutSource, type LicenseStatus } from "../api";
 import { Badge, Button, Card, KeyIcon, Sheet, TextField } from "../components";
-import { keyPlaceholder, tierName } from "../copy";
+import { keyPlaceholder, licenseName } from "../copy";
 import { Divider } from "./parts";
 import "./License.css";
 
@@ -32,11 +32,11 @@ function useKeyEntry(onActivated: (status: LicenseStatus) => void) {
   return { text, setText, error, adding, hasText, submit };
 }
 
-/** Opens the Firefox license's checkout. */
+/** Opens Pro's checkout. */
 function useBuy(source: CheckoutSource, installed: number) {
   const api = useApi();
   return async () => {
-    await api.openUrl(await api.checkoutUrl("firefox", source, installed));
+    await api.openUrl(await api.checkoutUrl(source, installed));
   };
 }
 
@@ -125,7 +125,7 @@ export function LicensePage({
   const [removeError, setRemoveError] = useState<string | null>(null);
 
   if (!license) return <Card glass className="vd-license" />;
-  const tier = license.tier;
+  const licensed = license.tier != null;
 
   async function remove() {
     setConfirming(false);
@@ -146,17 +146,17 @@ export function LicensePage({
       <p className="vd-license__summary type-body">{license.summary}</p>
       <KeyError error={license.problem ?? null} portalUrl={license.portalUrl} />
       {removeError && <p className="vd-key-error type-caption">{removeError}</p>}
-      {tier && (
+      {licensed && (
         <>
           <div className="vd-license__key">
-            <Badge>{tierName(tier).toUpperCase()}</Badge>
+            <Badge>{licenseName.toUpperCase()}</Badge>
             <span className="type-mono vd-license__hint" aria-label={`Key ending in ${license.keyHint ?? ""}`}>
               ••••{license.keyHint}
             </span>
             <Button
               variant="tertiary"
               disabled={removing}
-              aria-label={`Remove the ${tierName(tier)} license`}
+              aria-label={`Remove the ${licenseName} license`}
               onClick={() => setConfirming(true)}
             >
               Remove
@@ -168,7 +168,7 @@ export function LicensePage({
           so someone who already bought can activate without waiting for the paywall. */}
       {!license.firefoxUnlimited && (
         <>
-          {tier && <Divider />}
+          {licensed && <Divider />}
           <form className="vd-license__form" onSubmit={entry.submit}>
             <TextField
               aria-label="License key"
@@ -194,7 +194,7 @@ export function LicensePage({
         open={confirming}
         onClose={() => setConfirming(false)}
         width={300}
-        title={tier ? `Remove the ${tierName(tier)} license from this computer?` : undefined}
+        title={licensed ? `Remove the ${licenseName} license from this computer?` : undefined}
       >
         <p className="vd-confirm__message type-caption">
           This frees it for another computer. You'll need the key to add it again.
