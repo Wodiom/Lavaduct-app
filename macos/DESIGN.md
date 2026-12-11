@@ -161,7 +161,7 @@ layout:
     (ghost) and Send (primary, gray until the form can go; "Sending…" with a
     spinner). Sent: green check, "Report sent", a line about email when one
     was given, Done. No footer disclaimer, no issue link.
-  alerts: "native alerts for failures and Firefox restart questions: Not Now / Restart Firefox, or OK."
+  alerts: "native alerts for failures and Firefox restart questions: Not Now / Restart Firefox, or OK. A lavaduct:// link that didn't come from the Add to Firefox button asks first on the main window: 'Install “<name>” in Firefox?' (Install / Cancel) or 'Remove “<name>” from Firefox?' (Remove, destructive / Cancel), with one line saying it didn't come from the button."
 
 dont:
   - "No drop shadows: depth is glass + ladder only."

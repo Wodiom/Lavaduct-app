@@ -192,7 +192,7 @@ func storeInstalledAt(config: URL, id: String) -> Bool {
 /// What the button and the native host say to each other. Firefox starts the
 /// host for each message the button sends, writes the message to its stdin
 /// and reads one framed reply from its stdout. Installs and removals don't
-/// wait in the host: it hands them to the app as `lavaduct://store/…` links,
+/// run in the host: it hands them to the app as `lavaduct://store/…` links,
 /// and the page follows them by polling progress from `store-status.json`.
 enum NativeMessaging {
     /// The native messaging host's name, which the button asks Firefox for.
@@ -201,6 +201,10 @@ enum NativeMessaging {
     static let buttonId = "store-button@lavaduct.wodiom.com"
     /// Firefox caps host-to-browser messages at 1 MB; the same cap applies to input.
     static let maxMessage = 1024 * 1024
+    /// Posted by the app with a store link as its object once it has checked
+    /// who sent it. The host waits for it, because the check needs the host
+    /// still running.
+    static let linkReceived = Notification.Name("com.wodiom.lavaduct.link.received")
 
     /// Firefox starts the host with its manifest's path, then the add-on's id.
     /// `args` includes the program name, as `CommandLine.arguments` does.

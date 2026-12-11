@@ -203,14 +203,52 @@ final class AppModel: ObservableObject {
 
     // MARK: Store requests
 
-    /// A lavaduct:// link from the store page's button. An install waits for
-    /// the Convert window, which runs it like a pasted store link; a removal
-    /// runs here.
-    func handle(_ url: URL) {
+    /// A lavaduct:// link that didn't come from the Add to Firefox button,
+    /// waiting for the user to say yes.
+    struct LinkQuestion: Equatable {
+        var request: StoreRequest
+        /// For an install, the name the link gave; for a removal, the name of
+        /// what would be removed.
+        var name: String?
+    }
+
+    @Published var linkQuestion: LinkQuestion?
+
+    /// A lavaduct:// link. One from the store page's button (`fromButton`,
+    /// sent by LavaductHelper) runs straight away. Any web page or app can
+    /// open these links too, so the rest ask first.
+    func handle(_ url: URL, fromButton: Bool) {
         guard let request = StoreRequest(url: url) else {
             MainWindow.show()
             return
         }
+        if fromButton {
+            perform(request)
+            return
+        }
+        // One question at a time: links that arrive while it's up are dropped.
+        guard linkQuestion == nil else { return }
+        switch request {
+        case .install(_, let name):
+            linkQuestion = LinkQuestion(request: request, name: name)
+        case .remove(let id, _):
+            // Nothing to remove, nothing to ask.
+            guard let name = backend.storeRemovalName(id: id) else { return }
+            linkQuestion = LinkQuestion(request: request, name: name)
+        }
+        MainWindow.show()
+    }
+
+    /// The answer to a link question. Takes the question the alert showed, so
+    /// it doesn't matter whether the alert clears `linkQuestion` first.
+    func answerLink(_ question: LinkQuestion, yes: Bool) {
+        linkQuestion = nil
+        if yes { perform(question.request) }
+    }
+
+    /// An install waits for the Convert window, which runs it like a pasted
+    /// store link; a removal runs here.
+    private func perform(_ request: StoreRequest) {
         switch request {
         case .install(let id, let name):
             backend.acceptStoreInstall(id: id, name: name)

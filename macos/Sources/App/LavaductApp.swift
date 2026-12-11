@@ -23,7 +23,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// lavaduct:// links from the store page's button, at launch or while running.
     func application(_ application: NSApplication, open urls: [URL]) {
         guard !Self.isHostingTests, !Self.isTouring else { return }
-        urls.forEach(AppModel.shared.handle)
+        // Checked now: the helper only waits until it's told the link arrived.
+        let fromButton = LinkSender.currentEventIsFromHelper()
+        for url in urls {
+            LinkSender.acknowledge(url)
+            AppModel.shared.handle(url, fromButton: fromButton)
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !Self.isTouring }
@@ -74,10 +79,35 @@ struct RootView: View {
     @ObservedObject var flow: SetupFlow
 
     var body: some View {
-        if flow.isActive {
-            SetupView(model: model, flow: flow)
-        } else {
-            ConvertView(model: model)
+        Group {
+            if flow.isActive {
+                SetupView(model: model, flow: flow)
+            } else {
+                ConvertView(model: model)
+            }
+        }
+        .alert(linkTitle, isPresented: Binding(get: { model.linkQuestion != nil },
+                                                set: { if !$0 { model.linkQuestion = nil } }),
+               presenting: model.linkQuestion) { question in
+            Button("Cancel", role: .cancel) { model.answerLink(question, yes: false) }
+            switch question.request {
+            case .install: Button("Install") { model.answerLink(question, yes: true) }
+            case .remove: Button("Remove", role: .destructive) { model.answerLink(question, yes: true) }
+            }
+        } message: { question in
+            switch question.request {
+            case .install: Text("This didn't come from the Add to Firefox button. Install it only if you meant to.")
+            case .remove: Text("This didn't come from the Remove from Firefox button. Remove it only if you meant to.")
+            }
+        }
+    }
+
+    private var linkTitle: String {
+        guard let question = model.linkQuestion else { return "" }
+        let name = question.name.map { "“\($0)”" } ?? "this extension"
+        switch question.request {
+        case .install: return "Install \(name) in Firefox?"
+        case .remove: return "Remove \(name) from Firefox?"
         }
     }
 }

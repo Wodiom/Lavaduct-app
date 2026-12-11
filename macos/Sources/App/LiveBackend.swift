@@ -18,6 +18,9 @@ protocol AppBackend: AnyObject {
     func acceptStoreInstall(id: String, name: String?)
     func takeStoreRequest() -> InstallRequest?
     func removeFromStore(id: String, restart: Bool)
+    /// The name of what `removeFromStore` would remove, or nil when it would
+    /// remove nothing.
+    func storeRemovalName(id: String) -> String?
 
     func convert(source: String) async throws -> ConvertResult
     func cancel()
@@ -189,6 +192,10 @@ final class LiveBackend: AppBackend {
     func removeFromStore(id: String, restart: Bool) {
         let core = self.core
         Task.detached { await core.removeFromStore(id: id, restart: restart) }
+    }
+
+    func storeRemovalName(id: String) -> String? {
+        core.records().first { $0.browser == .firefox && $0.storeId == id }?.name
     }
 
     // MARK: Converting

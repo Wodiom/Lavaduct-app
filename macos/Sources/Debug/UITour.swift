@@ -159,6 +159,7 @@ enum UITour {
         try await setup(main)
         try await convertWindow(main)
         try await paywall(main)
+        try await storeLink(main)
         try await addonSheet(main)
         try await reportSheet(main)
         try await settingsGeneral()
@@ -296,6 +297,15 @@ enum UITour {
                        present: { data.reset(license: .free(0)); model.paywall = true },
                        cue: "paywall.tryKey",
                        dismiss: { model.paywall = false })
+    }
+
+    private static func storeLink(_ main: NSWindow) async throws {
+        try await over(main, "Alerts", "store-link", "Install link from outside the store page",
+                       present: {
+                           model.linkQuestion = .init(request: .install(id: "eimadpbcbfnmbkopoojfekhnkhdbieeh", name: "Dark Reader"),
+                                                      name: "Dark Reader")
+                       },
+                       dismiss: { model.linkQuestion = nil })
     }
 
     private static func addonSheet(_ main: NSWindow) async throws {
@@ -688,6 +698,7 @@ final class TourBackend: AppBackend {
     func acceptStoreInstall(id: String, name: String?) {}
     func takeStoreRequest() -> InstallRequest? { nil }
     func removeFromStore(id: String, restart: Bool) {}
+    func storeRemovalName(id: String) -> String? { nil }
 
     func convert(source: String) async throws -> ConvertResult { throw UserError(CoreText.cancelled) }
     func cancel() {}

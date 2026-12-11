@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// Host mode, for the Add to Firefox button. Firefox starts the helper as
 /// `LavaductHelper <host manifest> <add-on id>` for each message the button
@@ -6,10 +6,9 @@ import Foundation
 /// stdout carries that reply and nothing else; diagnostics belong on stderr,
 /// which Firefox shows in its browser console.
 ///
-/// Installs and removals don't wait here: they hand the app a
-/// `lavaduct://store/…` link, and the page follows them by polling progress,
-/// which comes from the status file the app writes. Nothing in this mode
-/// opens a window.
+/// Installs and removals hand the app a `lavaduct://store/…` link, and the
+/// page follows them by polling progress, which comes from the status file the
+/// app writes. Nothing in this mode opens a window.
 enum NativeHost {
     /// Answers the one message on stdin and returns the exit code.
     /// `arguments` may or may not start with the program's own path.
@@ -38,29 +37,36 @@ enum NativeHost {
         return data
     }
 
-    /// Hands the link to the app in the background, leaving Firefox in front.
-    /// When the helper sits in an app bundle the link goes to that app, never
-    /// another copy LaunchServices might pick.
+    /// Hands the link to the app in the background, leaving Firefox in front,
+    /// then waits until the app has it. The app only runs links this helper
+    /// sent without asking, and it checks this process's signature, which it
+    /// can't once the helper has exited. When the helper sits in an app bundle
+    /// the link goes to that app, never another copy LaunchServices might pick.
     private static func launch(_ url: URL) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        var arguments = ["-g"]
-        if let app = appBundle() { arguments += ["-a", app.path] }
-        process.arguments = arguments + [url.absoluteString]
-        let errors = Pipe()
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = errors
-        do {
-            try process.run()
-        } catch {
-            throw UserError("Couldn't open Lavaduct: \(error.localizedDescription)")
+        let wait = LinkWait()
+        let center = DistributedNotificationCenter.default()
+        let observer = center.addObserver(forName: NativeMessaging.linkReceived, object: nil, queue: .main) { note in
+            if note.object as? String == url.absoluteString { wait.received = true }
         }
-        let output = errors.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else {
-            let reason = String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            throw UserError("Couldn't open Lavaduct: \(reason.isEmpty ? "open exited with \(process.terminationStatus)" : reason)")
+        defer { center.removeObserver(observer) }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        let opened: @Sendable (NSRunningApplication?, Error?) -> Void = { _, error in
+            guard let error else { return }
+            DispatchQueue.main.async { wait.failure = error }
+        }
+        if let app = appBundle() {
+            NSWorkspace.shared.open([url], withApplicationAt: app, configuration: configuration, completionHandler: opened)
+        } else {
+            NSWorkspace.shared.open(url, configuration: configuration, completionHandler: opened)
+        }
+        // A link the app gets after this still arrives; it just asks first.
+        let deadline = Date(timeIntervalSinceNow: 10)
+        while !wait.received, wait.failure == nil, Date() < deadline {
+            RunLoop.main.run(mode: .default, before: deadline)
+        }
+        if let failure = wait.failure {
+            throw UserError("Couldn't open Lavaduct: \(failure.localizedDescription)")
         }
     }
 
@@ -70,4 +76,10 @@ enum NativeHost {
         let app = helper.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         return app.pathExtension == "app" ? app : nil
     }
+}
+
+/// Filled on the main thread while `launch` runs the main run loop.
+private final class LinkWait: @unchecked Sendable {
+    var received = false
+    var failure: Error?
 }
