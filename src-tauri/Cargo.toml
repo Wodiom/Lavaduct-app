@@ -1,6 +1,6 @@
 [package]
 name = "lavaduct-app"
-version = "0.1.0"
+version = "1.0.0"
 description = "Lavaduct: Chrome extensions in Firefox"
 authors = ["Yehonatan Cohen"]
 license-file = "../LICENSE"
