@@ -1,0 +1,52 @@
+name: Converted but broken
+description: The extension converted but doesn't work as expected in Firefox
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The extension converted without errors but behaves incorrectly in Firefox. Describe what should happen and what actually happens.
+
+  - type: input
+    id: extension
+    attributes:
+      label: Extension
+      description: Chrome Web Store link or name + version
+      placeholder: "e.g. uBlock Origin 1.59.0"
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should the extension do?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What does it do instead? Include errors from Firefox's browser console (Ctrl+Shift+J, or Cmd+Shift+J on a Mac) if any.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Converted it with Lavaduct
+        2. Opened it in Firefox
+        3. ...
+    validations:
+      required: true
+
+  - type: input
+    id: firefox-version
+    attributes:
+      label: Firefox & OS version
+      placeholder: "e.g. Firefox 146 on macOS 15.2, or Firefox 146 on Windows 11"
+    validations:
+      required: true

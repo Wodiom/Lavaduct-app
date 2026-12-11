@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Lavaduct",
+  "description": "Adds an Add to Firefox button to the Chrome Web Store.",
+  "version": "0.0.0",
+  "icons": {
+    "48": "icon.png",
+    "96": "icon-96.png"
+  },
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://chromewebstore.google.com/*"],
+      "js": ["transport.js", "content.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "permissions": ["nativeMessaging"],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "store-button@lavaduct.wodiom.com",
+      "strict_min_version": "128.0"
+    }
+  }
+}

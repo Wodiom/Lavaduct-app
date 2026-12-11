@@ -8,8 +8,11 @@ permissions:
   contents: write
 
 jobs:
-  # One draft release the builds upload into, published once both are in, so
+  # One draft release the builds upload into, so
   # releases/latest/download/latest.json never points at a half-made release.
+  # The release stays a draft: on the owner's Mac, where the Developer ID
+  # certificate lives, `macos/release.sh --upload <tag>` adds the Mac app and
+  # publishes it once these jobs are done.
   draft:
     runs-on: ubuntu-latest
     outputs:
@@ -83,7 +86,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: magicelk235/lavaduct-persist
-          ref: cross-platform
+          ref: wodiom
           ssh-key: ${{ secrets.PERSIST_DEPLOY_KEY }}
           path: .persist
 
@@ -103,11 +106,3 @@ jobs:
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
 
-  publish:
-    needs: [draft, build]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Publish the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest

@@ -3,7 +3,7 @@ import { cx } from "./cx";
 import "./Button.css";
 
 /**
- * The three Mac button styles. `primary` is the teal pill (one per screen),
+ * The three Mac button styles. `primary` is the accent pill (one per screen),
  * `tertiary` the mid-emphasis glass button with a hairline edge, `ghost` a
  * text-only button.
  */

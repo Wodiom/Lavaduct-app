@@ -1,4 +1,4 @@
-import type { ConvertStage, FirefoxProfile, LicenseTier } from "./api";
+import type { ConvertStage, FirefoxProfile } from "./api";
 
 /*
  * The Mac app's words, ported. Where macOS says "this Mac", these say "this
@@ -56,28 +56,11 @@ export function removalWarning(name: string, days: number): string {
   return days <= 1 ? `${name} will be removed tomorrow` : `${name} will be removed in ${days} days`;
 }
 
-export interface TierInfo {
-  tier: LicenseTier;
-  name: string;
-  price: string;
-}
+/** The one license Lavaduct sells. */
+export const licenseName = "Pro";
 
-/** The licenses that unlock Firefox. Safari's alone means nothing off macOS. */
-export const firefoxTiers: TierInfo[] = [
-  { tier: "firefox", name: "Firefox", price: "$19" },
-  { tier: "mixed", name: "Mixed", price: "$29" },
-];
-
-export function tierName(tier: LicenseTier): string {
-  return { firefox: "Firefox", safari: "Safari", mixed: "Mixed" }[tier];
-}
-
-/** ActivationView's lines. */
-export const activationCopy = {
-  message: "A license makes its browser unlimited and keeps what you convert there. You pay once, with no subscription.",
-  haveKey: "Bought one already? Paste the key from your purchase email.",
-  placeholder: "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX",
-};
+/** The license key field's placeholder. */
+export const keyPlaceholder = "Paste the key from your purchase email.";
 
 /** A Chrome Web Store id: 32 letters a–p (ExtensionIdentity.isChromeId). */
 export function isChromeId(value: string): boolean {
@@ -121,7 +104,7 @@ export function sourceName(path: string): string {
   return last.replace(/\.(crx|zip)$/i, "");
 }
 
-const issueRepo = "https://github.com/magicelk235/Viaduct-CLI/issues/new";
+const issueRepo = "https://github.com/Wodiom/Lavaduct-app/issues/new";
 
 function issueUrl(template: string, title: string, fields: Record<string, string>): string {
   const query = new URLSearchParams({ template, title });
@@ -147,7 +130,6 @@ export function conversionFailureReport(name: string, summary: string | null, ct
     .filter(Boolean)
     .join("\n");
   return issueUrl("conversion-failure.yml", `Conversion failed: ${name}`, {
-    browser: "Firefox",
     error: header,
     extension: name,
     os: `${ctx.os}, Firefox ${ctx.firefoxVersion ?? "?"}`,
@@ -157,9 +139,8 @@ export function conversionFailureReport(name: string, summary: string | null, ct
 /** IssueReport.convertedButBroken. */
 export function convertedButBrokenReport(name: string, version: string | null, ctx: ReportContext): string {
   return issueUrl("converted-but-broken.yml", `${name} doesn't work in Firefox`, {
-    browser: "Firefox",
     extension: version ? `${name} ${version}` : name,
-    "safari-version": `Firefox ${ctx.firefoxVersion ?? "?"}, ${ctx.os}`,
+    "firefox-version": `Firefox ${ctx.firefoxVersion ?? "?"}, ${ctx.os}`,
     steps: `1. Converted it with the Lavaduct app ${ctx.appVersion} (lavaduct ${ctx.engineVersion ?? "?"})\n2. Opened it in Firefox\n3. `,
   });
 }
@@ -177,6 +158,5 @@ export function osName(userAgent: string = navigator.userAgent): string {
   if (/Windows NT 10/.test(userAgent)) return "Windows 10/11";
   if (/Windows/.test(userAgent)) return "Windows";
   if (/Linux/.test(userAgent)) return "Linux";
-  if (/Mac OS X/.test(userAgent)) return "macOS";
   return "Unknown OS";
 }

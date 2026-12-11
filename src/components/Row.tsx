@@ -3,22 +3,19 @@ import { cx } from "./cx";
 import { ChevronRightIcon } from "./icons";
 import "./Row.css";
 
+/** An entry in a list (Recently converted): clear until hovered. */
 export interface RowProps {
-  /** `card`: its own elevated tile, 52px tall (TierRow). `list`: clear until hovered (Recently converted). */
-  variant?: "card" | "list";
   leading?: ReactNode;
   title: ReactNode;
   subtitle?: ReactNode;
   trailing?: ReactNode;
-  /** A card row that matters most here trades its hairline for a teal edge. */
-  highlighted?: boolean;
-  /** Makes the whole row a button; list rows show a chevron. */
+  /** Makes the whole row a button with a chevron. */
   onClick?: () => void;
   className?: string;
 }
 
-export function Row({ variant = "card", leading, title, subtitle, trailing, highlighted = false, onClick, className }: RowProps) {
-  const classes = cx("vd-row", `vd-row--${variant}`, highlighted && "vd-row--highlighted", className);
+export function Row({ leading, title, subtitle, trailing, onClick, className }: RowProps) {
+  const classes = cx("vd-row", className);
   const content = (
     <>
       {leading != null && <span className="vd-row__leading">{leading}</span>}
@@ -27,7 +24,7 @@ export function Row({ variant = "card", leading, title, subtitle, trailing, high
         {subtitle != null && <span className="vd-row__subtitle type-caption">{subtitle}</span>}
       </span>
       {trailing != null && <span className="vd-row__trailing">{trailing}</span>}
-      {onClick && variant === "list" && <ChevronRightIcon className="vd-row__chevron" />}
+      {onClick && <ChevronRightIcon className="vd-row__chevron" />}
     </>
   );
   if (onClick) {

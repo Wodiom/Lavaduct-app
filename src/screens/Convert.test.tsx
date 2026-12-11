@@ -1,10 +1,15 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FREE_LIMIT, type ConvertResult } from "../api";
+import { FREE_LIMIT, type ConvertResult, type StoreRequest } from "../api";
 import { addon, fakeApi, freePlan, licensed, renderWith } from "../test/fakeApi";
 import Convert from "./Convert";
 
 const storeLink = "https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh";
+const storeRequest: StoreRequest = {
+  id: "eimadpbcbfnmbkopoojfekhnkhdbieeh",
+  source: "https://chromewebstore.google.com/detail/eimadpbcbfnmbkopoojfekhnkhdbieeh",
+  name: "Dark Reader",
+};
 
 /** A convert call the test settles by hand. */
 function deferredConvert() {
@@ -180,7 +185,7 @@ describe("Convert", () => {
     const notice = await screen.findByRole("button", { name: "Dark Reader will be removed in 3 days. Upgrade to keep it." });
     fireEvent.click(notice);
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /^Buy / })).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Buy a License" })).toBeInTheDocument();
   });
 
   it("shows no badge with a license", async () => {
@@ -198,6 +203,35 @@ describe("Convert", () => {
     renderWith(api, <Convert />);
     expect(await screen.findByText("Getting Lavaduct ready")).toBeInTheDocument();
     expect(screen.getByText("Downloading the converter engine. This happens once.")).toBeInTheDocument();
+  });
+
+  it("converts an Add to Firefox click waiting from the store right away", async () => {
+    const { api } = fakeApi({ storeRequestTake: vi.fn().mockResolvedValueOnce(storeRequest).mockResolvedValue(null) });
+    renderWith(api, <Convert />);
+    await waitFor(() => expect(api.convert).toHaveBeenCalledWith(storeRequest.source));
+    expect(api.convert).toHaveBeenCalledOnce();
+    expect(screen.getByRole("heading", { name: "Downloading from Chrome Web Store" })).toBeInTheDocument();
+  });
+
+  it("takes a store click that arrives mid-run only once the run ends", async () => {
+    const first = deferredConvert();
+    const convert = vi.fn().mockImplementationOnce(first.convert).mockImplementation(() => new Promise<never>(() => {}));
+    const take = vi.fn().mockResolvedValue(null);
+    const { api, emitStoreRequest } = fakeApi({ convert, storeRequestTake: take });
+    renderWith(api, <Convert />);
+    await waitFor(() => expect(take).toHaveBeenCalledOnce());
+    await pickAndConvert();
+    expect(convert).toHaveBeenCalledWith(storeLink);
+
+    take.mockResolvedValueOnce(storeRequest);
+    await act(async () => emitStoreRequest());
+    expect(take).toHaveBeenCalledOnce();
+    expect(convert).toHaveBeenCalledOnce();
+
+    await act(async () => first.reject(new Error("Firefox needs a newer converter than Lavaduct can get right now. Try again later.")));
+    await waitFor(() => expect(convert).toHaveBeenLastCalledWith(storeRequest.source));
+    expect(take).toHaveBeenCalledTimes(2);
+    expect(convert).toHaveBeenCalledTimes(2);
   });
 
   it("asks for Firefox before converting when there isn't one", async () => {

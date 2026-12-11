@@ -29,7 +29,7 @@
   border: 1.5px dashed var(--glass-rim);
 }
 
-/* A file is over the card: solid teal edge and a soft teal glow. */
+/* A file is over the card: solid accent edge and a soft accent glow. */
 .vd-drop-card--active {
   transform: scale(1.01);
 }

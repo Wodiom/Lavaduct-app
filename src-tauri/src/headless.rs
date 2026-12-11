@@ -70,10 +70,11 @@ pub fn run(request: Result<Request, String>, mut context: tauri::Context<tauri::
         Ok(app) => app,
         Err(e) => return fail(&format!("Couldn't start Lavaduct: {e}"), &[]),
     };
-    let Some(paths) = Paths::platform(&app.config().identifier) else {
+    let Some(paths) = Paths::platform() else {
         return fail("Lavaduct can't find your home folder.", &[]);
     };
-    let runtime = Runtime::locate(app.path().resource_dir().ok().as_deref());
+    let resources = app.path().resource_dir().ok();
+    let runtime = Runtime::locate(resources.as_deref());
     let core = AppCore::new(paths, runtime, Arc::new(AppHost(app.handle().clone())));
     crate::license::start(app.handle());
     if (request.firefox.is_some() || request.profile.is_some())

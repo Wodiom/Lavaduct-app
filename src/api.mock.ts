@@ -16,6 +16,7 @@ import {
   type InstalledAddon,
   type LicenseStatus,
   type SettingsTab,
+  type StoreButtonStatus,
 } from "./api";
 
 /*
@@ -23,7 +24,7 @@ import {
  * screen can be opened and screenshotted without the shell. `?mock=` picks a
  * starting state:
  *
- *   licensed   a Firefox license, two add-ons kept for good (the default)
+ *   licensed   a Pro license, two add-ons kept for good (the default)
  *   free       no license, two add-ons on the free plan's clock
  *   spent      as free, with both free conversions used
  *   empty      nothing converted yet, no license
@@ -77,7 +78,7 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
   const quota = 2;
   // LicenseManager's lines for a status, so the mock reads like the real thing.
   const licensed = (keyHint: string): LicenseStatus => ({
-    tier: "firefox",
+    tier: "pro",
     keyHint,
     firefoxUnlimited: true,
     problem: null,
@@ -85,7 +86,7 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
     freeLeft: quota,
     freeQuota: quota,
     freeBadge: null,
-    paywallTitle: "Choose a license",
+    paywallTitle: "Get a license",
     summary: "Firefox is unlimited on this computer.",
   });
   const free = (left: number): LicenseStatus => ({
@@ -100,7 +101,7 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
       left > 0
         ? `${left} free conversion${left === 1 ? "" : "s"} left`
         : "No free conversions left. Activate a license to keep going.",
-    paywallTitle: left > 0 ? "Choose a license" : `You've used your ${quota} free conversions`,
+    paywallTitle: left > 0 ? "Get a license" : `You've used your ${quota} free conversions`,
     summary: `${left} of ${quota} free conversions left. On the free plan, Lavaduct removes what you convert after 7 days.`,
   });
   let license: LicenseStatus = scenario === "licensed" ? licensed("651751") : free(scenario === "spent" ? 0 : quota);
@@ -125,6 +126,7 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
       ? { installed: null, latest: "2.0.0", usable: false }
       : { installed: "2.0.0", latest: "2.0.0", usable: true };
   const agent: AgentStatus = { installed: true, running: true, lastError: null };
+  let storeButton: StoreButtonStatus = { state: scenario === "nofirefox" ? "noFirefox" : "off", arrivalNote: null };
 
   const progressHandlers = new Set<(p: ConvertProgress) => void>();
   const changedHandlers = new Set<() => void>();
@@ -207,6 +209,8 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
       cancelRun?.();
     },
     convertLog: async () => [...log],
+    // Without the shell there's no file to read; the card shows the puzzle piece.
+    sourceIcon: async () => null,
     installedList: async () => installed.map((a) => ({ ...a })),
     async addonRemove(id, restartFirefox = false) {
       await wait(400);
@@ -270,13 +274,31 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
       // The real app relaunches here; the mock just stops having an update.
       appUpdate = null;
     },
-    checkoutUrl: async (tier, source, count) => `https://buy.polar.sh/viaduct-${tier}?source=${source}&installed=${count}`,
+    storeButtonStatus: async () => ({ ...storeButton }),
+    async storeButtonInstall() {
+      await wait(800);
+      if (storeButton.state === "noFirefox") throw new Error("Install Firefox first.");
+      storeButton = { state: "on", arrivalNote: null };
+      return { ...storeButton };
+    },
+    async storeButtonRemove() {
+      await wait(500);
+      if (storeButton.state !== "noFirefox") storeButton = { state: "off", arrivalNote: null };
+      return { ...storeButton };
+    },
+    async storeOpen() {
+      window.open("https://chromewebstore.google.com/", "_blank", "noopener");
+    },
+    storeRequestTake: async () => null,
+    checkoutUrl: async (source, count) => `https://buy.polar.sh/lavaduct-pro?source=${source}&installed=${count}`,
 
     onConvertProgress: (handler) => add(progressHandlers, handler),
     onInstalledChanged: (handler) => add(changedHandlers, handler),
     onFreePlanWarning: (handler) => add(warningHandlers, handler),
     onAppUpdateAvailable: (handler) => add(updateHandlers, handler),
     onAppUpdateProgress: (handler) => add(updateProgressHandlers, handler),
+    // Store clicks come from Firefox, which a plain browser doesn't have.
+    onStoreRequest: async () => () => {},
     onFileDrop(handler: (event: FileDropEvent) => void) {
       // A browser hands over file names, not paths; the name is enough here.
       let depth = 0;
@@ -313,6 +335,9 @@ export function createMockApi(scenario: Scenario = scenarioFromUrl()): Api {
     pickSource: async () => "/home/sam/Downloads/Return YouTube Dislike.crx",
     async openSettings(tab: SettingsTab = "general") {
       window.location.hash = `#/settings/${tab}`;
+    },
+    async focusWindow() {
+      window.focus();
     },
     appVersion: async () => "0.1.0",
   };

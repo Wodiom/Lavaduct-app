@@ -3,20 +3,24 @@ import { ChevronUpDownIcon, PuzzleIcon } from "../components";
 import { cx } from "../components/cx";
 import "./parts.css";
 
-/** ExtensionIcon: the 60px glass tile with the extension puzzle piece, optionally glowing. */
-export function ExtensionTile({ glow = false }: { glow?: boolean }) {
+/** ExtensionIcon: the 60px glass tile with the extension's icon, or the puzzle piece without one, optionally glowing. */
+export function ExtensionTile({ glow = false, icon }: { glow?: boolean; icon?: string | null }) {
   return (
     <span className={cx("vd-ext-tile", glow && "vd-ext-tile--glow")} aria-hidden="true">
-      <PuzzleIcon />
+      {icon ? <img className="vd-ext-tile__image" src={icon} alt="" draggable={false} /> : <PuzzleIcon />}
     </span>
   );
 }
 
-/** HistoryIcon: a small glass tile with the name's first letter. */
-export function MonogramTile({ name, size = 26 }: { name: string; size?: number }) {
+/** HistoryIcon: a small glass tile with the extension's icon, or the name's first letter without one. */
+export function MonogramTile({ name, size = 26, icon }: { name: string; size?: number; icon?: string | null }) {
   return (
     <span className="vd-monogram type-caption" style={{ width: size, height: size }} aria-hidden="true">
-      {name.trim().charAt(0).toUpperCase() || "?"}
+      {icon ? (
+        <img className="vd-monogram__image" src={icon} alt="" draggable={false} />
+      ) : (
+        name.trim().charAt(0).toUpperCase() || "?"
+      )}
     </span>
   );
 }

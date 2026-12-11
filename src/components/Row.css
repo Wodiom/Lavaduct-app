@@ -1,31 +1,14 @@
+/* An entry in a list (Recently converted): clear until hovered. */
 .vd-row {
   display: flex;
   align-items: center;
-  gap: var(--space-md);
+  gap: var(--space-sm);
   width: 100%;
+  padding: 6px var(--space-sm);
   border: 0;
+  border-radius: var(--radius-sm);
   text-align: left;
   color: inherit;
-}
-
-/* One item on its own tile (TierRow). */
-.vd-row--card {
-  min-height: 52px;
-  padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-md);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-elevated);
-  box-shadow: inset 0 0 0 1px var(--color-hairline);
-}
-
-.vd-row--card.vd-row--highlighted {
-  box-shadow: inset 0 0 0 1.5px var(--color-primary);
-}
-
-/* An entry in a list (Recently converted): clear until hovered. */
-.vd-row--list {
-  gap: var(--space-sm);
-  padding: 6px var(--space-sm);
-  border-radius: var(--radius-sm);
   background: transparent;
   transition: background-color var(--duration-fade) var(--ease-fade);
 }
@@ -35,8 +18,8 @@ button.vd-row {
   font: inherit;
 }
 
-button.vd-row--list:hover,
-button.vd-row--list:focus-visible {
+button.vd-row:hover,
+button.vd-row:focus-visible {
   background: var(--color-surface-elevated);
 }
 
@@ -61,10 +44,6 @@ button.vd-row--list:focus-visible {
   color: var(--color-ink);
 }
 
-.vd-row--card .vd-row__title {
-  font: var(--type-body-strong);
-}
-
 .vd-row__subtitle {
   display: flex;
   align-items: center;
@@ -72,9 +51,6 @@ button.vd-row--list:focus-visible {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-.vd-row--list .vd-row__subtitle {
   color: var(--color-stone);
 }
 

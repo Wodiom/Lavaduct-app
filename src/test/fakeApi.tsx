@@ -12,7 +12,7 @@ import {
 } from "../api";
 
 export const licensed: LicenseStatus = {
-  tier: "firefox",
+  tier: "pro",
   keyHint: "651751",
   firefoxUnlimited: true,
   problem: null,
@@ -20,7 +20,7 @@ export const licensed: LicenseStatus = {
   freeLeft: 2,
   freeQuota: 2,
   freeBadge: null,
-  paywallTitle: "Choose a license",
+  paywallTitle: "Get a license",
   summary: "Firefox is unlimited on this computer.",
 };
 
@@ -33,7 +33,7 @@ export const freePlan: LicenseStatus = {
   freeLeft: 1,
   freeQuota: 2,
   freeBadge: "1 free conversion left",
-  paywallTitle: "Choose a license",
+  paywallTitle: "Get a license",
   summary: "1 of 2 free conversions left. On the free plan, Lavaduct removes what you convert after 7 days.",
 };
 
@@ -57,6 +57,7 @@ export function fakeApi(overrides: Partial<Api> = {}) {
   const changed = new Set<() => void>();
   const updates = new Set<(u: AppUpdate) => void>();
   const updateProgress = new Set<(p: AppUpdateProgress) => void>();
+  const storeRequests = new Set<() => void>();
   const listen = <T,>(set: Set<T>) => (handler: T) => {
     set.add(handler);
     return Promise.resolve(() => void set.delete(handler));
@@ -65,6 +66,7 @@ export function fakeApi(overrides: Partial<Api> = {}) {
     convert: vi.fn(() => new Promise<never>(() => {})),
     convertCancel: vi.fn(async () => {}),
     convertLog: vi.fn(async () => [] as string[]),
+    sourceIcon: vi.fn(async () => null),
     installedList: vi.fn(async () => [] as InstalledAddon[]),
     addonRemove: vi.fn(async () => {}),
     addonUpdate: vi.fn(async (id: string) => addon({ id })),
@@ -86,7 +88,7 @@ export function fakeApi(overrides: Partial<Api> = {}) {
     licenseStatus: vi.fn(async () => licensed),
     licenseActivate: vi.fn(async () => licensed),
     licenseDeactivate: vi.fn(async () => {}),
-    checkoutUrl: vi.fn(async (tier: string) => `https://buy.polar.sh/${tier}`),
+    checkoutUrl: vi.fn(async () => "https://buy.polar.sh/pro"),
     onConvertProgress: vi.fn(listen(progress)),
     onInstalledChanged: vi.fn(listen(changed)),
     onFreePlanWarning: vi.fn(async () => () => {}),
@@ -95,10 +97,17 @@ export function fakeApi(overrides: Partial<Api> = {}) {
     onAppUpdateAvailable: vi.fn(listen(updates)),
     onAppUpdateProgress: vi.fn(listen(updateProgress)),
     onFileDrop: vi.fn(async () => () => {}),
+    storeButtonStatus: vi.fn(async () => ({ state: "off" as const, arrivalNote: null })),
+    storeButtonInstall: vi.fn(async () => ({ state: "on" as const, arrivalNote: null })),
+    storeButtonRemove: vi.fn(async () => ({ state: "off" as const, arrivalNote: null })),
+    storeOpen: vi.fn(async () => {}),
+    storeRequestTake: vi.fn(async () => null),
+    onStoreRequest: vi.fn(listen(storeRequests)),
     openUrl: vi.fn(async () => {}),
     openPath: vi.fn(async () => {}),
     pickSource: vi.fn(async () => "/home/sam/Downloads/Dark Reader.crx"),
     openSettings: vi.fn(async () => {}),
+    focusWindow: vi.fn(async () => {}),
     appVersion: vi.fn(async () => "0.1.0"),
     ...overrides,
   };
@@ -108,6 +117,7 @@ export function fakeApi(overrides: Partial<Api> = {}) {
     emitInstalledChanged: () => changed.forEach((h) => h()),
     emitAppUpdate: (u: AppUpdate) => updates.forEach((h) => h(u)),
     emitAppUpdateProgress: (p: AppUpdateProgress) => updateProgress.forEach((h) => h(p)),
+    emitStoreRequest: () => storeRequests.forEach((h) => h()),
   };
 }
 

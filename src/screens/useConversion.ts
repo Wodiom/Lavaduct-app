@@ -39,12 +39,18 @@ const initial: ConversionState = {
   preparing: false,
 };
 
-/** `onFreeLimit`: the free conversions are spent; the card stays ready behind the paywall. */
-export function useConversion(onFreeLimit: () => void) {
+/**
+ * `onFreeLimit`: the free conversions are spent; the card stays ready behind
+ * the paywall. It gets the source the run was for.
+ */
+export function useConversion(onFreeLimit: (source: Source) => void) {
   const api = useApi();
   const freeLimit = useRef(onFreeLimit);
   freeLimit.current = onFreeLimit;
   const [state, setState] = useState<ConversionState>(initial);
+  // Runs started from outside a render (store requests) check the phase through this.
+  const latest = useRef(state);
+  latest.current = state;
   // A cancelled or reset run must not land on whatever came after it.
   const generation = useRef(0);
   const cancelled = useRef(false);
@@ -89,32 +95,49 @@ export function useConversion(onFreeLimit: () => void) {
     setState((s) => ({ ...initial, preparing: s.preparing }));
   }, []);
 
+  const begin = useCallback(
+    async (source: Source) => {
+      const run = ++generation.current;
+      cancelled.current = false;
+      setState((s) => ({ ...s, source, phase: "converting", stage: null, fraction: 0.03, result: null, error: null }));
+      try {
+        const result = await api.convert(source.value);
+        if (run !== generation.current) return;
+        setState((s) => ({ ...s, phase: "finishing", result, fraction: 1 }));
+      } catch (e) {
+        const message = (e as Error).message;
+        if (run !== generation.current || cancelled.current) return;
+        // Cancelled from somewhere else: back to an empty card, not a failure.
+        if (message === CANCELLED) {
+          setState((s) => ({ ...initial, preparing: s.preparing }));
+          return;
+        }
+        if (message === FREE_LIMIT) {
+          setState((s) => ({ ...s, phase: "idle", stage: null, fraction: 0 }));
+          freeLimit.current(source);
+          return;
+        }
+        setState((s) => ({ ...s, phase: "failed", error: message }));
+      }
+    },
+    [api],
+  );
+
   const start = useCallback(async () => {
     const source = state.source;
     if (!source || state.phase === "converting" || state.preparing) return;
-    const run = ++generation.current;
-    cancelled.current = false;
-    setState((s) => ({ ...s, phase: "converting", stage: null, fraction: 0.03, result: null, error: null }));
-    try {
-      const result = await api.convert(source.value);
-      if (run !== generation.current) return;
-      setState((s) => ({ ...s, phase: "finishing", result, fraction: 1 }));
-    } catch (e) {
-      const message = (e as Error).message;
-      if (run !== generation.current || cancelled.current) return;
-      // Cancelled from somewhere else: back to an empty card, not a failure.
-      if (message === CANCELLED) {
-        setState((s) => ({ ...initial, preparing: s.preparing }));
-        return;
-      }
-      if (message === FREE_LIMIT) {
-        setState((s) => ({ ...s, phase: "idle", stage: null, fraction: 0 }));
-        freeLimit.current();
-        return;
-      }
-      setState((s) => ({ ...s, phase: "failed", error: message }));
-    }
-  }, [api, state.source, state.phase, state.preparing]);
+    await begin(source);
+  }, [begin, state.source, state.phase, state.preparing]);
+
+  /** Picks `source` and converts it in one step, without waiting for a Convert click. */
+  const run = useCallback(
+    async (source: Source) => {
+      const { phase, preparing } = latest.current;
+      if (phase === "converting" || phase === "finishing" || preparing) return;
+      await begin(source);
+    },
+    [begin],
+  );
 
   /** Cancel stops the run and goes back to an empty card, as on macOS. */
   const cancel = useCallback(async () => {
@@ -129,5 +152,5 @@ export function useConversion(onFreeLimit: () => void) {
     setState((s) => (s.phase === "finishing" ? { ...s, phase: "done" } : s));
   }, []);
 
-  return { state, choose, reset, start, cancel, complete };
+  return { state, choose, reset, start, run, cancel, complete };
 }

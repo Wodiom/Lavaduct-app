@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 use crate::cli::{self, Ending, Phase, Runtime, Spec, Watch};
 use crate::persist::{self, Client, NodePersist, Persist, PersistError, PersistResult};
+use crate::store_button;
 use crate::updater::{self, Updater};
 
 // MARK: - Copy
@@ -45,7 +46,7 @@ const CONVERT_TIMEOUT: StdDuration = StdDuration::from_secs(30 * 60);
 /// Where Lavaduct keeps its files.
 #[derive(Clone, Debug)]
 pub struct Paths {
-    /// Settings and history: `%APPDATA%\Lavaduct App`, `$XDG_CONFIG_HOME/lavaduct-app`.
+    /// Settings and history: `%APPDATA%\Lavaduct App` or `$XDG_CONFIG_HOME/lavaduct-app`.
     /// Not plain `lavaduct`: the engine and persist keep their state there.
     pub config: PathBuf,
     /// Conversion output, one folder per extension.
@@ -56,17 +57,10 @@ pub struct Paths {
 }
 
 impl Paths {
-    /// The platform folders. On a macOS dev machine everything goes under
-    /// the app's identifier, out of the Mac app's way.
-    pub fn platform(identifier: &str) -> Option<Paths> {
+    /// The platform folders.
+    pub fn platform() -> Option<Paths> {
         let (config, cache, data) = (dirs::config_dir()?, dirs::cache_dir()?, dirs::data_local_dir()?);
-        let name = if cfg!(windows) {
-            "Lavaduct App"
-        } else if cfg!(target_os = "macos") {
-            identifier
-        } else {
-            "lavaduct-app"
-        };
+        let name = if cfg!(windows) { "Lavaduct App" } else { "lavaduct-app" };
         Some(Paths {
             config: config.join(name),
             cache: cache.join(name).join("firefox"),
@@ -222,6 +216,8 @@ pub struct ManifestInfo {
     pub name: Option<String>,
     pub version: Option<String>,
     pub key: Option<String>,
+    /// The largest icon the manifest declares that reads as an image.
+    pub icon: Option<Vec<u8>>,
 }
 
 /// The zip inside a .crx: CRX3 puts a header of `header_size` bytes after
@@ -239,17 +235,92 @@ fn crx_zip(bytes: &[u8]) -> &[u8] {
     start.and_then(|s| bytes.get(s..)).unwrap_or(bytes)
 }
 
-/// Read one file out of an extension folder, .zip or .crx.
-fn source_file(source: &Path, name: &str) -> Option<Vec<u8>> {
-    if source.is_dir() {
-        return std::fs::read(source.join(name)).ok();
+/// An extension folder, or the zip inside a .zip or .crx, opened once for
+/// reading several of its files.
+enum SourceFiles {
+    Folder(PathBuf),
+    Zip(zip::ZipArchive<Cursor<Vec<u8>>>),
+}
+
+impl SourceFiles {
+    fn open(source: &Path) -> Option<Self> {
+        if source.is_dir() {
+            return Some(SourceFiles::Folder(source.to_path_buf()));
+        }
+        let mut bytes = std::fs::read(source).ok()?;
+        let header = bytes.len() - crx_zip(&bytes).len();
+        bytes.drain(..header);
+        zip::ZipArchive::new(Cursor::new(bytes)).ok().map(SourceFiles::Zip)
     }
-    let bytes = std::fs::read(source).ok()?;
-    let mut archive = zip::ZipArchive::new(Cursor::new(crx_zip(&bytes))).ok()?;
-    let mut entry = archive.by_name(name).ok()?;
-    let mut out = Vec::new();
-    entry.read_to_end(&mut out).ok()?;
-    Some(out)
+
+    /// A file by its path from the extension's root. Paths that climb out
+    /// of it read as missing.
+    fn read(&mut self, name: &str) -> Option<Vec<u8>> {
+        let name = name.trim_start_matches("./").trim_start_matches('/');
+        if name.split(['/', '\\']).any(|part| part == "..") {
+            return None;
+        }
+        match self {
+            SourceFiles::Folder(root) => std::fs::read(root.join(name)).ok(),
+            SourceFiles::Zip(archive) => {
+                let mut entry = archive.by_name(name).ok()?;
+                let mut out = Vec::new();
+                entry.read_to_end(&mut out).ok()?;
+                Some(out)
+            }
+        }
+    }
+}
+
+/// The image type of an icon's bytes; None for anything a web view can't show.
+fn image_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"GIF8") {
+        Some("image/gif")
+    } else if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else if bytes.starts_with(b"BM") {
+        Some("image/bmp")
+    } else if bytes.starts_with(&[0, 0, 1, 0]) {
+        Some("image/x-icon")
+    } else {
+        None
+    }
+}
+
+/// An icon as a data: URL the UI can put in an <img>.
+pub fn icon_url(bytes: &[u8]) -> Option<String> {
+    use base64::Engine as _;
+    let mime = image_mime(bytes)?;
+    Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
+/// Where a manifest's icons are, best first: `icons` largest first, then the
+/// toolbar button's `default_icon` (a path or a map of sizes).
+fn icon_paths(manifest: &serde_json::Value) -> Vec<&str> {
+    fn by_size<'a>(value: Option<&'a serde_json::Value>, out: &mut Vec<&'a str>) {
+        match value {
+            Some(serde_json::Value::String(path)) => out.push(path),
+            Some(serde_json::Value::Object(sizes)) => {
+                let mut sized: Vec<(u32, &str)> = sizes
+                    .iter()
+                    .filter_map(|(size, path)| Some((size.parse().unwrap_or(0), path.as_str()?)))
+                    .collect();
+                sized.sort_by_key(|&(size, _)| std::cmp::Reverse(size));
+                out.extend(sized.into_iter().map(|(_, path)| path));
+            }
+            _ => {}
+        }
+    }
+    let mut paths = Vec::new();
+    by_size(manifest.get("icons"), &mut paths);
+    for button in ["action", "browser_action", "page_action"] {
+        by_size(manifest.get(button).and_then(|b| b.get("default_icon")), &mut paths);
+    }
+    paths
 }
 
 fn parse_json(bytes: &[u8]) -> Option<serde_json::Value> {
@@ -257,15 +328,17 @@ fn parse_json(bytes: &[u8]) -> Option<serde_json::Value> {
     serde_json::from_slice(bytes).ok()
 }
 
-/// The manifest's name, version and key, with a `__MSG_name__` name read
-/// from the default locale's messages.
+/// The manifest's name, version, key and icon, with a `__MSG_name__` name
+/// read from the default locale's messages.
 pub fn inspect(source: &Path) -> Option<ManifestInfo> {
-    let manifest = parse_json(&source_file(source, "manifest.json")?)?;
+    let mut files = SourceFiles::open(source)?;
+    let manifest = parse_json(&files.read("manifest.json")?)?;
     let text = |key: &str| manifest.get(key).and_then(|v| v.as_str()).map(String::from);
     let mut name = text("name");
     if let Some(key) = name.as_deref().and_then(|n| n.strip_prefix("__MSG_")).and_then(|n| n.strip_suffix("__")) {
         let locale = text("default_locale").unwrap_or_else(|| "en".into());
-        name = source_file(source, &format!("_locales/{locale}/messages.json"))
+        name = files
+            .read(&format!("_locales/{locale}/messages.json"))
             .and_then(|b| parse_json(&b))
             .and_then(|messages| {
                 let messages = messages.as_object()?;
@@ -273,10 +346,14 @@ pub fn inspect(source: &Path) -> Option<ManifestInfo> {
                 entry.get("message")?.as_str().map(String::from)
             });
     }
+    let icon = icon_paths(&manifest)
+        .into_iter()
+        .find_map(|path| files.read(path).filter(|bytes| image_mime(bytes).is_some()));
     Some(ManifestInfo {
         name: name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()),
         version: text("version"),
         key: text("key"),
+        icon,
     })
 }
 
@@ -634,12 +711,16 @@ impl History {
         }
     }
 
-    pub fn mark_updated(&mut self, id: Uuid, version: &str) {
+    /// `icon`: the rebuilt source's icon; None keeps the one recorded.
+    pub fn mark_updated(&mut self, id: Uuid, version: &str, icon: Option<Vec<u8>>) {
         self.edit(id, |r| {
             r.version = Some(version.into());
             r.ad_hoc = Some(false);
             r.last_update_check = Some(Utc::now());
             r.last_update_failed = Some(false);
+            if icon.is_some() {
+                r.icon_data = icon;
+            }
         });
     }
 
@@ -820,6 +901,8 @@ pub struct ConvertResult {
     pub version: String,
     pub pending: bool,
     pub arrival_note: Option<String>,
+    /// The extension's icon as a data: URL.
+    pub icon: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -831,10 +914,12 @@ pub struct InstalledAddon {
     pub profile_path: String,
     pub last_load: Option<String>,
     pub removes_at: Option<String>,
+    /// The extension's icon as a data: URL, from its conversion record.
+    pub icon: Option<String>,
 }
 
 pub struct Core<P: Client = NodePersist, C: Converter = NodeConverter> {
-    paths: Paths,
+    pub(crate) paths: Paths,
     pub persist: Persist<P>,
     converter: C,
     host: Arc<dyn Host>,
@@ -847,6 +932,12 @@ pub struct Core<P: Client = NodePersist, C: Converter = NodeConverter> {
     /// would race into the same output folder and persist.
     slot: tokio::sync::Mutex<()>,
     log: Mutex<VecDeque<String>>,
+    /// What the Chrome Web Store page's Add to Firefox button reads back.
+    pub(crate) store_status: store_button::Board,
+    /// The store extension the running conversion is for, and when it started.
+    store_run: Mutex<Option<(String, i64)>>,
+    /// The button's last install, while it waits for Firefox to open the profile.
+    pub(crate) button_arrival: Mutex<Option<store_button::Arrival>>,
 }
 
 /// Clears the user-run flag however the run ends.
@@ -885,6 +976,7 @@ impl<P: Client, C: Converter> Core<P, C> {
         let history = History::load(paths.config.join("history.json"));
         let settings = Settings::load(&paths.config.join("settings.json"));
         Core {
+            store_status: store_button::Board::new(&paths.config),
             paths,
             persist: Persist::new(persist),
             converter,
@@ -895,6 +987,8 @@ impl<P: Client, C: Converter> Core<P, C> {
             cancel: Mutex::new(None),
             slot: tokio::sync::Mutex::new(()),
             log: Mutex::new(VecDeque::new()),
+            store_run: Mutex::new(None),
+            button_arrival: Mutex::new(None),
         }
     }
 
@@ -928,7 +1022,7 @@ impl<P: Client, C: Converter> Core<P, C> {
         self.log.lock().unwrap().iter().cloned().collect()
     }
 
-    fn push_log(&self, line: &str) {
+    pub(crate) fn push_log(&self, line: &str) {
         let mut log = self.log.lock().unwrap();
         log.push_back(line.to_string());
         if log.len() > 5000 {
@@ -1017,7 +1111,7 @@ impl<P: Client, C: Converter> Core<P, C> {
             Ending::TimedOut => return Err(RunError::TimedOut),
         }
         let staged = staged_extension(&out).ok_or(RunError::NothingStaged)?;
-        self.host.progress(&Progress::installing());
+        self.report(&Progress::installing());
         self.persist
             .install(&staged, profile, firefox, restart, launch, log)
             .await
@@ -1025,8 +1119,13 @@ impl<P: Client, C: Converter> Core<P, C> {
     }
 
     /// A conversion the user started, from a store link or ID or a file.
+    /// One from the Chrome Web Store also reports to the store page.
     pub async fn convert(&self, source: &str) -> Result<ConvertResult, String> {
+        let store = store_id(source).map(|id| (id, store_button::now_ms()));
         if !self.host.can_convert() {
+            if let Some((id, started)) = &store {
+                self.store_status.set(id, store_button::install_outcome(&Err(FREE_LIMIT.into()), *started));
+            }
             return Err(FREE_LIMIT.into());
         }
         if self.user_run.swap(true, Ordering::SeqCst) {
@@ -1035,13 +1134,33 @@ impl<P: Client, C: Converter> Core<P, C> {
         let _running = UserRun(&self.user_run);
         let cancel = CancellationToken::new();
         *self.cancel.lock().unwrap() = Some(cancel.clone());
+        *self.store_run.lock().unwrap() = store.clone();
         self.log.lock().unwrap().clear();
         let result = self.convert_inner(source, cancel).await;
         *self.cancel.lock().unwrap() = None;
+        *self.store_run.lock().unwrap() = None;
         if let Err(error) = &result {
             self.push_log(&format!("✗ {error}"));
         }
+        if let Some((id, started)) = &store {
+            self.store_status.set(id, store_button::install_outcome(&result, *started));
+        }
         result
+    }
+
+    /// A conversion the user started is running.
+    pub fn converting(&self) -> bool {
+        self.user_run.load(Ordering::SeqCst)
+    }
+
+    /// A step of the user's conversion, for the window and, for a store
+    /// extension, its store page.
+    fn report(&self, progress: &Progress) {
+        self.host.progress(progress);
+        let run = self.store_run.lock().unwrap().clone();
+        if let Some((id, started)) = run {
+            self.store_status.set(&id, store_button::progress_status(progress, started));
+        }
     }
 
     pub fn cancel(&self) {
@@ -1058,7 +1177,7 @@ impl<P: Client, C: Converter> Core<P, C> {
         let store = store_id(source);
         let input = match &store {
             Some(id) => {
-                self.host.progress(&Progress::downloading("Downloading from the Chrome Web Store"));
+                self.report(&Progress::downloading("Downloading from the Chrome Web Store"));
                 self.push_log(&format!("→ Downloading {id} from the Chrome Web Store…"));
                 let downloads = self.paths.cache.join("downloads");
                 tokio::select! {
@@ -1082,7 +1201,7 @@ impl<P: Client, C: Converter> Core<P, C> {
             .unwrap_or_else(|| "extension".into());
 
         if !self.converter.engine_current() {
-            self.host.progress(&Progress::downloading("Installing the converter"));
+            self.report(&Progress::downloading("Installing the converter"));
             self.push_log("→ Installing the lavaduct engine from npm…");
         }
         let mut engine_log = |line: &str| self.push_log(line);
@@ -1104,7 +1223,7 @@ impl<P: Client, C: Converter> Core<P, C> {
             }
         };
 
-        self.host.progress(&Progress::phase(Phase::Extracting));
+        self.report(&Progress::phase(Phase::Extracting));
         let args = convert_args(&input, &output_dir(&app_name, &self.paths.cache));
         self.push_log(&format!(
             "$ lavaduct {}",
@@ -1121,7 +1240,7 @@ impl<P: Client, C: Converter> Core<P, C> {
                 && next > reached
             {
                 reached = next;
-                self.host.progress(&Progress::phase(next));
+                self.report(&Progress::phase(next));
             }
         };
         let persist_log = |line: &str| self.push_log(line);
@@ -1165,7 +1284,10 @@ impl<P: Client, C: Converter> Core<P, C> {
         );
         record.chrome_id = store.clone().or_else(|| chrome_id_for_source(&input, manifest.as_ref()));
         record.store_id = store;
-        record.version = manifest.and_then(|m| m.version).or_else(|| Some(result.version.clone()));
+        let (version, icon) = manifest.map(|m| (m.version, m.icon)).unwrap_or_default();
+        record.version = version.or_else(|| Some(result.version.clone()));
+        let icon_link = icon.as_deref().and_then(icon_url);
+        record.icon_data = icon;
         record.free_removes_at = crate::free_plan::removal_date(self.host.firefox_unlimited(), Utc::now());
         record.addon_id = Some(result.id.clone());
         record.profile_path = Some(result.profile_path.clone());
@@ -1173,10 +1295,11 @@ impl<P: Client, C: Converter> Core<P, C> {
         self.host.spend_free_conversion();
         self.host.free_plan_changed();
         self.host.installed_changed();
-        self.host.progress(&Progress::done());
+        self.report(&Progress::done());
 
         Ok(ConvertResult {
             arrival_note: result.pending.then(|| persist::arrival_note(target.waits_for_profile.as_deref())),
+            icon: icon_link,
             id: result.id,
             name: result.name,
             version: result.version,
@@ -1188,7 +1311,15 @@ impl<P: Client, C: Converter> Core<P, C> {
     /// profile's last load. Records whose add-on persist dropped go.
     pub async fn installed(&self) -> Result<Vec<InstalledAddon>, String> {
         let asked = Utc::now();
-        let kept = self.persist.list().await.map_err(|e| e.to_string())?;
+        let kept: Vec<persist::PersistAddon> = self
+            .persist
+            .list()
+            .await
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            // The Add to Firefox button is Lavaduct's own, not something it converted.
+            .filter(|a| a.id != store_button::BUTTON_ID)
+            .collect();
         self.prune(&kept, asked);
         let loads = self.persist.status().await.map(|s| s.profiles).unwrap_or_default();
         let history = self.history.lock().unwrap();
@@ -1206,6 +1337,7 @@ impl<P: Client, C: Converter> Core<P, C> {
                         .and_then(|l| l.last_load)
                         .map(|d| d.to_rfc3339()),
                     removes_at: record.and_then(|r| r.free_removes_at).map(|d| d.to_rfc3339()),
+                    icon: record.and_then(|r| r.icon_data.as_deref()).and_then(icon_url),
                     id: addon.id,
                     name: addon.name,
                     version: addon.version,
@@ -1332,8 +1464,8 @@ impl<P: Client, C: Converter> Core<P, C> {
                         return Err(error);
                     }
                 };
-                let latest = inspect(&crx).and_then(|m| m.version);
-                let Some(latest) = latest.filter(|v| version_changed(record.version.as_deref(), v)) else {
+                let manifest = inspect(&crx).unwrap_or_default();
+                let Some(latest) = manifest.version.filter(|v| version_changed(record.version.as_deref(), v)) else {
                     self.history.lock().unwrap().stamp_update_check(record.id);
                     return Ok(());
                 };
@@ -1342,16 +1474,17 @@ impl<P: Client, C: Converter> Core<P, C> {
                     .lock()
                     .unwrap()
                     .update_source(record.id, &archived.to_string_lossy());
-                (archived, latest)
+                (archived, latest, manifest.icon)
             }
             None if manual => {
                 let path = PathBuf::from(&record.source_path);
-                let version = inspect(&path).and_then(|m| m.version).or(record.version.clone()).unwrap_or_default();
-                (path, version)
+                let manifest = inspect(&path).unwrap_or_default();
+                let version = manifest.version.or(record.version.clone()).unwrap_or_default();
+                (path, version, manifest.icon)
             }
             None => return Ok(()),
         };
-        let (input, latest) = source;
+        let (input, latest, icon) = source;
         let mut ignore = |_: &str| {};
         // Never started or restarted: a profile that's open takes it at its
         // next start, and persist replaces the copy Firefox runs in place.
@@ -1371,7 +1504,7 @@ impl<P: Client, C: Converter> Core<P, C> {
         let mut history = self.history.lock().unwrap();
         match result {
             Ok(_) => {
-                history.mark_updated(record.id, &latest);
+                history.mark_updated(record.id, &latest, icon);
                 Ok(())
             }
             Err(error) => {
@@ -2115,6 +2248,44 @@ mod tests {
     }
 
     #[test]
+    fn the_largest_icon_that_is_an_image_wins() {
+        let tmp = tempfile::tempdir().unwrap();
+        let png = |marker: u8| [b"\x89PNG\r\n\x1a\n".as_slice(), &[marker]].concat();
+        let write = |dir: &Path, manifest: &str, files: &[(&str, &[u8])]| {
+            std::fs::create_dir_all(dir.join("icons")).unwrap();
+            std::fs::write(dir.join("manifest.json"), manifest).unwrap();
+            for (name, body) in files {
+                std::fs::write(dir.join(name), body).unwrap();
+            }
+        };
+
+        // 128 isn't an image, so 48 beats 16; a leading slash means the extension's root.
+        let sized = tmp.path().join("sized");
+        write(
+            &sized,
+            r#"{"name":"A","icons":{"16":"icons/16.png","128":"icons/128.png","48":"/icons/48.png"}}"#,
+            &[("icons/16.png", &png(16)), ("icons/128.png", b"not an image"), ("icons/48.png", &png(48))],
+        );
+        assert_eq!(inspect(&sized).unwrap().icon, Some(png(48)));
+
+        // A path out of the folder never reads, so the toolbar button's icon wins.
+        let button = tmp.path().join("button");
+        std::fs::write(tmp.path().join("outside.png"), png(1)).unwrap();
+        write(
+            &button,
+            r#"{"name":"B","icons":{"128":"../outside.png"},"action":{"default_icon":"./icons/b.png"}}"#,
+            &[("icons/b.png", &png(2))],
+        );
+        let icon = inspect(&button).unwrap().icon.unwrap();
+        assert_eq!(icon, png(2));
+        assert!(icon_url(&icon).unwrap().starts_with("data:image/png;base64,"));
+
+        let bare = tmp.path().join("bare");
+        write(&bare, r#"{"name":"C"}"#, &[]);
+        assert_eq!(inspect(&bare).unwrap().icon, None);
+    }
+
+    #[test]
     fn settings_round_trip_and_a_new_firefox_forgets_the_profile() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("settings.json");
@@ -2135,6 +2306,125 @@ mod tests {
         core.set_settings(Some("/opt/firefox-esr/firefox".into()), None, None).unwrap();
         assert_eq!(core.settings().profile, None);
         assert!(core.settings().auto_update);
+    }
+
+    /// A Firefox record of a store extension.
+    fn firefox_record(addon: &str, profile: &str, source: &Path) -> ConversionRecord {
+        let mut r = ConversionRecord::firefox("Dark Reader", &source.to_string_lossy(), "Dark Reader");
+        r.addon_id = Some(addon.into());
+        r.profile_path = Some(profile.into());
+        r.store_id = Some("eimadpbcbfnmbkopoojfekhnkhdbieeh".into());
+        r
+    }
+
+    // The Add to Firefox button
+
+    const STORE_ID: &str = "eimadpbcbfnmbkopoojfekhnkhdbieeh";
+
+    fn button_files(f: &Fixture) -> store_button::ButtonFiles {
+        let addon = f.paths.data.join("bundled-store-button");
+        std::fs::create_dir_all(&addon).unwrap();
+        std::fs::write(addon.join("manifest.json"), r#"{"name":"Lavaduct","version":"0.0.0"}"#).unwrap();
+        std::fs::write(addon.join("content.js"), "// page").unwrap();
+        store_button::ButtonFiles {
+            addon: Some(addon),
+            host: Some(PathBuf::from("/apps/lavaduct-app")),
+            manifest: Some(f.paths.data.join("hosts").join("com.wodiom.lavaduct.json")),
+            registry: false,
+            version: "2.1.0".into(),
+        }
+    }
+
+    fn staged_version(staged: &Path) -> String {
+        let manifest: serde_json::Value = serde_json::from_slice(&std::fs::read(staged.join("manifest.json")).unwrap()).unwrap();
+        manifest["version"].as_str().unwrap().to_string()
+    }
+
+    #[tokio::test]
+    async fn installing_the_button_stages_this_build_and_connects_the_host() {
+        let f = fixture();
+        f.fake.state.lock().unwrap().install_result = Some(Ok(result(store_button::BUTTON_ID, "/profiles/a", true)));
+        let files = button_files(&f);
+        let core = core(&f, staging_cli(0));
+
+        let status = core.install_button(&files).await.unwrap();
+        assert_eq!(status.state, store_button::ButtonState::On);
+        assert_eq!(status.arrival_note.as_deref(), Some("Arrives the next time you open Firefox."));
+        let install = f.fake.state.lock().unwrap().installs[0].clone();
+        assert_eq!(staged_version(&install.staged), "2.1.0");
+        assert!(install.staged.join("content.js").is_file());
+        assert_eq!((install.profile.as_deref(), install.restart, install.launch), (Some("/profiles/a"), false, true));
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(files.manifest.as_ref().unwrap()).unwrap()).unwrap();
+        assert_eq!(manifest["path"], "/apps/lavaduct-app");
+        // It's Lavaduct's own, not something it converted.
+        assert!(core.installed().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn removing_the_button_waits_for_a_yes_to_restart_firefox() {
+        let f = fixture();
+        let files = button_files(&f);
+        store_button::register_host(&files).unwrap();
+        {
+            let mut s = f.fake.state.lock().unwrap();
+            s.kept = vec![addon(store_button::BUTTON_ID, "/profiles/a")];
+            s.uninstall_error = Some(PersistError::Failed("Firefox has /profiles/a open and has to restart".into()));
+        }
+        let core = core(&f, staging_cli(0));
+        assert_eq!(core.remove_button(&files, false).await, Err(persist::RESTART_NOTICE.to_string()));
+        assert!(files.manifest.as_ref().unwrap().exists());
+
+        f.fake.state.lock().unwrap().uninstall_error = None;
+        let status = core.remove_button(&files, true).await.unwrap();
+        assert_eq!(status.state, store_button::ButtonState::Off);
+        assert!(f.fake.state.lock().unwrap().uninstalls.last().unwrap().restart);
+        assert!(!files.manifest.as_ref().unwrap().exists());
+    }
+
+    #[tokio::test]
+    async fn a_launch_brings_old_copies_of_the_button_up_to_this_build() {
+        let f = fixture();
+        let files = button_files(&f);
+        f.fake.state.lock().unwrap().kept = vec![addon(store_button::BUTTON_ID, "/profiles/b"), addon("dr@lavaduct", "/profiles/a")];
+        let core = core(&f, staging_cli(0));
+        core.sync_button(&files).await;
+        let installs = f.fake.state.lock().unwrap().installs.clone();
+        assert_eq!(installs.len(), 1);
+        assert_eq!((installs[0].profile.as_deref(), installs[0].restart, installs[0].launch), (Some("/profiles/b"), false, false));
+        assert!(files.manifest.as_ref().unwrap().exists());
+
+        // No copy left anywhere: the host goes too.
+        f.fake.state.lock().unwrap().kept.clear();
+        core.sync_button(&files).await;
+        assert!(!files.manifest.as_ref().unwrap().exists());
+    }
+
+    #[tokio::test]
+    async fn a_store_install_past_the_free_limit_tells_the_store_page() {
+        let f = fixture();
+        f.host.limit_reached.store(true, Ordering::SeqCst);
+        let core = core(&f, staging_cli(0));
+        let link = format!("https://chromewebstore.google.com/detail/dark-reader/{STORE_ID}");
+        assert_eq!(core.convert(&link).await, Err(FREE_LIMIT.to_string()));
+        let status = core.store_status.get(STORE_ID).unwrap();
+        assert_eq!((status.state, status.title.as_str()), (store_button::State::Failed, "Free conversions used up"));
+    }
+
+    #[tokio::test]
+    async fn the_store_pages_remove_button_removes_what_lavaduct_made_from_it() {
+        let f = fixture();
+        f.fake.state.lock().unwrap().kept = vec![addon("dr@lavaduct", "/profiles/a")];
+        let core = core(&f, staging_cli(0));
+        core.history
+            .lock()
+            .unwrap()
+            .add(firefox_record("dr@lavaduct", "/profiles/a", Path::new("/own/Dark Reader.zip")));
+        core.remove_from_store(STORE_ID, false).await;
+        let status = core.store_status.get(STORE_ID).unwrap();
+        assert_eq!((status.action, status.state), (store_button::Action::Remove, store_button::State::Done));
+        assert!(f.fake.state.lock().unwrap().kept.is_empty());
+        assert!(core.records().is_empty());
     }
 
     /// The real thing on this machine: needs Firefox, network, the bundled

@@ -63,7 +63,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: magicelk235/lavaduct-persist
-          ref: cross-platform
+          ref: wodiom
           ssh-key: ${{ secrets.PERSIST_DEPLOY_KEY }}
           path: .persist
 
@@ -79,6 +79,33 @@ jobs:
 
       - name: Debug build
         run: npx tauri build --debug --no-bundle
+
+  # The native Mac app in macos/. Unit tests on an unsigned build; the signed
+  # release builds on the owner's Mac (macos/release.sh).
+  macos:
+    name: macOS app
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - run: brew install xcodegen
+
+      - name: Generate the project
+        working-directory: macos
+        run: xcodegen generate
+
+      - name: Unit tests
+        working-directory: macos
+        run: >
+          xcodebuild test -project Lavaduct.xcodeproj -scheme Lavaduct
+          -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
 
   e2e:
     name: e2e ${{ matrix.os }}
@@ -135,7 +162,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: magicelk235/lavaduct-persist
-          ref: cross-platform
+          ref: wodiom
           ssh-key: ${{ secrets.PERSIST_DEPLOY_KEY }}
           path: .persist
 
@@ -251,7 +278,7 @@ jobs:
           printf '%s\n' "$PERSIST_DEPLOY_KEY" > "$key"
           chmod 600 "$key"
           GIT_SSH_COMMAND="ssh -i '$key' -o StrictHostKeyChecking=accept-new" \
-            git clone --depth 1 -b cross-platform git@github.com:magicelk235/lavaduct-persist.git .persist
+            git clone --depth 1 -b wodiom git@github.com:magicelk235/lavaduct-persist.git .persist
           rm "$key"
 
       - run: node scripts/bundle-persist.mjs .persist

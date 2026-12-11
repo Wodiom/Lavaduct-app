@@ -1,6 +1,6 @@
 //! Free plan: keeps a converted add-on for 7 days, warns at 3 and 1 days left, then removes it.
 //!
-//! A Firefox (or Mixed) license keeps it. This owns that clock: the removal,
+//! A Pro license keeps it. This owns that clock: the removal,
 //! the warnings before it, and a note once it's gone. The add-ons themselves
 //! live in the conversion history, reached through `FreeConversions`.
 
@@ -46,7 +46,7 @@ pub struct FreeAddon {
 pub trait FreeConversions: Send + Sync + 'static {
     /// Every add-on that still has a removal date, due or not.
     fn pending_removals(&self) -> BoxFuture<'_, Vec<FreeAddon>>;
-    /// Clears every removal date: a Firefox license keeps them all.
+    /// Clears every removal date: a Pro license keeps them all.
     fn keep_all(&self) -> BoxFuture<'_, ()>;
     /// Uninstalls every add-on due by `now`, without restarting Firefox, and
     /// forgets it. One that doesn't go keeps its record and date, for the
@@ -641,7 +641,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_firefox_license_keeps_every_addon() {
+    async fn a_pro_license_keeps_every_addon() {
         let h = Harness::new(with_addons(vec![addon(
             "darkreader@viaduct",
             "Dark Reader",

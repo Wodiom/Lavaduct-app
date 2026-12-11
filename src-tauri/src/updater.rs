@@ -1,4 +1,4 @@
-//! The converter engine: `@magicelk235/lavaduct` installed and kept current
+//! The converter engine: `@wodiom/lavaduct` installed and kept current
 //! with the bundled npm in the app's data folder, the way the Mac app's
 //! CLIUpdater keeps its CLI in Application Support. Nothing ships inside the
 //! app, so a fresh install never runs an engine older than the day it was
@@ -15,7 +15,7 @@ use tokio::sync::RwLock;
 
 use crate::cli::{self, Ending, Runtime, Spec, Stream, Watch};
 
-const PACKAGE: &str = "@magicelk235/lavaduct";
+const PACKAGE: &str = "@wodiom/lavaduct";
 
 /// The first engine release that converts into Ubuntu's snap Firefox.
 pub const MINIMUM_ENGINE: &str = "0.1.6";
@@ -170,7 +170,7 @@ impl Updater {
         ];
         self.npm(args, INSTALL_TIMEOUT, log).await?;
 
-        let package = work.join("node_modules").join("@magicelk235").join("lavaduct");
+        let package = work.join("node_modules").join("@wodiom").join("lavaduct");
         if !package.join("dist").join("cli.js").is_file() {
             return Err("Extract failed: package/dist/cli.js missing in tarball".into());
         }
@@ -313,7 +313,7 @@ mod tests {
         std::fs::create_dir_all(src.join("dist")).unwrap();
         std::fs::write(
             src.join("package.json"),
-            r#"{"name":"@magicelk235/lavaduct","version":"0.1.9","bin":{"lavaduct":"dist/cli.js"}}"#,
+            r#"{"name":"@wodiom/lavaduct","version":"0.1.9","bin":{"lavaduct":"dist/cli.js"}}"#,
         )
         .unwrap();
         std::fs::write(src.join("dist").join("cli.js"), "console.log('fake lavaduct')\n").unwrap();

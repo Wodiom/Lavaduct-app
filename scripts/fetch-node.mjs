@@ -4,8 +4,9 @@
 // engine with this npm, so users need nothing installed.
 //
 // Usage: node scripts/fetch-node.mjs [win-x64 | win-arm64 | linux-x64 | linux-arm64 | darwin-arm64 | darwin-x64]
-// The default is the machine running the script. Idempotent: a matching
-// download already in place is kept.
+// The default is the machine running the script. The darwin builds are for
+// running the app in development on a Mac; it ships for Windows and Linux.
+// Idempotent: a matching download already in place is kept.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -84,7 +85,7 @@ try {
   const file = join(work, name);
   writeFileSync(file, bytes);
   // bsdtar (macOS, Windows 10+) reads zip too; GNU tar on Linux doesn't.
-  if (archive.file.endsWith(".zip") && process.platform === "linux") {
+  if (name.endsWith(".zip") && process.platform === "linux") {
     execFileSync("unzip", ["-q", file, "-d", work], { stdio: "inherit" });
   } else {
     execFileSync("tar", ["-xf", file, "-C", work], { stdio: "inherit" });

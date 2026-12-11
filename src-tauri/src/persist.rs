@@ -400,10 +400,7 @@ pub const RESTART_NOTICE: &str = "Firefox will restart once. Your tabs come back
 pub mod agent {
     use std::path::PathBuf;
 
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
     const NAME: &str = "lavaduct-agent";
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    const LABEL: &str = "io.github.magicelk235.lavaduct-agent";
 
     /// lavaduct's state directory, which persist keeps the agent's files in.
     pub fn state_dir() -> Option<PathBuf> {
@@ -411,9 +408,7 @@ pub mod agent {
             return Some(PathBuf::from(dir));
         }
         let home = dirs::home_dir()?;
-        Some(if cfg!(target_os = "macos") {
-            home.join("Library/Application Support/lavaduct")
-        } else if cfg!(windows) {
+        Some(if cfg!(windows) {
             std::env::var_os("APPDATA")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| home.join("AppData").join("Roaming"))
@@ -423,7 +418,6 @@ pub mod agent {
         })
     }
 
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     fn xdg_config(home: &std::path::Path) -> PathBuf {
         std::env::var_os("XDG_CONFIG_HOME")
             .filter(|v| !v.is_empty())
@@ -431,26 +425,24 @@ pub mod agent {
             .unwrap_or_else(|| home.join(".config"))
     }
 
+    /// A state directory set through the environment, a test's.
+    fn overridden() -> bool {
+        ["LAVADUCT_STATE_DIR", "LAVADUCT_CACHE_DIR"]
+            .iter()
+            .any(|key| std::env::var_os(key).is_some_and(|v| !v.is_empty()))
+    }
+
     /// A state directory set through the environment gets an agent of its
     /// own, named with a hash of it, so a test's never replaces the user's.
     fn suffix() -> String {
-        let overridden = ["LAVADUCT_STATE_DIR", "LAVADUCT_CACHE_DIR"]
-            .iter()
-            .any(|key| std::env::var_os(key).is_some_and(|v| !v.is_empty()));
-        match (overridden, state_dir()) {
+        match (overridden(), state_dir()) {
             (true, Some(dir)) => format!("-{}", &sha256_hex(dir.to_string_lossy().as_bytes())[..8]),
             _ => String::new(),
         }
     }
 
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub fn name() -> String {
         format!("{NAME}{}", suffix())
-    }
-
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    fn label() -> String {
-        format!("{LABEL}{}", suffix())
     }
 
     fn sha256_hex(bytes: &[u8]) -> String {
@@ -460,26 +452,22 @@ pub mod agent {
 
     /// Whether persist has set the agent up to start at login.
     pub fn installed() -> bool {
-        #[cfg(target_os = "macos")]
-        {
-            dirs::home_dir().is_some_and(|home| home.join(format!("Library/LaunchAgents/{}.plist", label())).is_file())
-        }
         #[cfg(windows)]
         {
             state_dir().is_some_and(|dir| dir.join(format!("{}.vbs", name())).is_file())
         }
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(unix)]
         {
             systemd_unit().is_some_and(|p| p.is_file()) || autostart_entry().is_some_and(|p| p.is_file())
         }
     }
 
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(unix)]
     fn systemd_unit() -> Option<PathBuf> {
         Some(xdg_config(&dirs::home_dir()?).join("systemd/user").join(format!("{}.service", name())))
     }
 
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(unix)]
     fn autostart_entry() -> Option<PathBuf> {
         Some(xdg_config(&dirs::home_dir()?).join("autostart").join(format!("{}.desktop", name())))
     }
@@ -488,7 +476,7 @@ pub mod agent {
     /// systemd user manager the desktop never handed DISPLAY or
     /// WAYLAND_DISPLAY to starts it without one.
     pub fn missing_display() -> bool {
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(unix)]
         {
             if !systemd_unit().is_some_and(|p| p.is_file()) {
                 return false;
@@ -501,7 +489,7 @@ pub mod agent {
                     .lines()
                     .any(|l| l.starts_with("DISPLAY=") || l.starts_with("WAYLAND_DISPLAY="))
         }
-        #[cfg(not(all(unix, not(target_os = "macos"))))]
+        #[cfg(windows)]
         {
             false
         }
@@ -519,12 +507,6 @@ pub mod agent {
         if !installed() {
             return Err(NOT_INSTALLED.into());
         }
-        #[cfg(target_os = "macos")]
-        {
-            // SAFETY: getuid has no preconditions and touches no memory.
-            let uid = unsafe { libc::getuid() };
-            run("launchctl", &["kickstart", "-k", &format!("gui/{uid}/{}", label())])
-        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -537,7 +519,7 @@ pub mod agent {
                 .map(|_| ())
                 .map_err(|e| format!("Couldn't start Firefox's add-on helper: {e}"))
         }
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(unix)]
         {
             if systemd_unit().is_some_and(|p| p.is_file()) {
                 return run("systemctl", &["--user", "restart", &name()]);
@@ -574,7 +556,6 @@ pub mod agent {
     }
 
     /// Stop the agent its PID file names, where no service manager restarts it.
-    #[cfg(not(target_os = "macos"))]
     fn stop_by_pid() {
         let Some(file) = state_dir().map(|d| d.join("agent.pid")) else { return };
         let pid = std::fs::read_to_string(&file).ok().and_then(|s| s.trim().parse::<u32>().ok());

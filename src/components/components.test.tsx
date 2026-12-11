@@ -47,18 +47,18 @@ describe("Card and DropCard", () => {
 });
 
 describe("Row", () => {
-  it("is a button with a chevron when clickable in a list", () => {
+  it("is a button with a chevron when clickable", () => {
     const onClick = vi.fn();
-    const { container } = render(<Row variant="list" title="uBlock Origin" subtitle="Today" onClick={onClick} />);
+    const { container } = render(<Row title="uBlock Origin" subtitle="Today" onClick={onClick} />);
     fireEvent.click(screen.getByRole("button", { name: /uBlock Origin/ }));
     expect(onClick).toHaveBeenCalledOnce();
     expect(container.querySelector(".vd-row__chevron")).not.toBeNull();
   });
 
-  it("is static with a teal edge when highlighted", () => {
-    const { container } = render(<Row title="Firefox" highlighted trailing={<Badge>ACTIVE</Badge>} />);
-    expect(screen.queryByRole("button")).toBeNull();
-    expect(container.querySelector(".vd-row")).toHaveClass("vd-row--card", "vd-row--highlighted");
+  it("is static without a chevron when it does nothing", () => {
+    const { container } = render(<Row title="2.0.0" trailing={<Button variant="tertiary">Check for Updates</Button>} />);
+    expect(screen.queryByRole("button", { name: /2\.0\.0/ })).toBeNull();
+    expect(container.querySelector(".vd-row__chevron")).toBeNull();
   });
 });
 
@@ -100,17 +100,17 @@ describe("Sheet", () => {
   it("renders a labelled modal dialog only while open, and closes on Escape", () => {
     const onClose = vi.fn();
     const { rerender } = render(
-      <Sheet open={false} onClose={onClose} title="Choose a license">
+      <Sheet open={false} onClose={onClose} title="Get a license">
         body
       </Sheet>,
     );
     expect(screen.queryByRole("dialog")).toBeNull();
     rerender(
-      <Sheet open onClose={onClose} title="Choose a license">
+      <Sheet open onClose={onClose} title="Get a license">
         body
       </Sheet>,
     );
-    const dialog = screen.getByRole("dialog", { name: "Choose a license" });
+    const dialog = screen.getByRole("dialog", { name: "Get a license" });
     expect(dialog).toHaveAttribute("aria-modal", "true");
     expect(dialog).toHaveFocus();
     fireEvent.keyDown(document, { key: "Escape" });

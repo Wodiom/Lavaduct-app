@@ -1,14 +1,16 @@
 // End-to-end check of a built Lavaduct: converts the fixture extension with the
 // app's headless entry into a throwaway Firefox profile, checks persist keeps
 // it, quits and reopens that Firefox and checks the agent loads it again,
-// then removes it.
+// then removes it. First it talks to the app as Firefox talks to the Add to
+// Firefox button's native host.
 //
 // Usage: node tests/e2e.mjs --app <lavaduct-app binary> --resources <app resource dir> [--firefox <binary>]
 //
 // Persist's state goes to a temporary folder through LAVADUCT_STATE_DIR, so its
 // agent gets a name of its own and a Lavaduct already on the machine is left
 // alone. On Linux, Firefox and the agent need a display: run under xvfb-run
-// with `systemctl --user import-environment DISPLAY XAUTHORITY` first.
+// with `systemctl --user import-environment DISPLAY XAUTHORITY` first. Set
+// MOZ_HEADLESS=1 to keep every Firefox it starts off the screen.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,7 +27,7 @@ if (!values.app || !values.resources) {
 }
 
 const windows = process.platform === "win32";
-const fixture = resolve(import.meta.dirname, "fixtures", "hello-viaduct");
+const fixture = resolve(import.meta.dirname, "fixtures", "hello-lavaduct");
 const node = join(values.resources, "node", windows ? "node.exe" : "node");
 const persistScript = join(values.resources, "firefox", "persist.mjs");
 for (const file of [values.app, node, persistScript]) {
@@ -102,6 +104,25 @@ function openFirefox(binary) {
   spawn(binary, ["--profile", profile, "--new-instance"], { env, detached: true, stdio: "ignore" }).unref();
 }
 
+const lavaductButton = "store-button@lavaduct.wodiom.com";
+
+/** One message to the app in native host mode, framed as Firefox frames it. */
+function askHost(message) {
+  const json = Buffer.from(JSON.stringify(message));
+  const header = Buffer.alloc(4);
+  header.writeUInt32LE(json.length);
+  const run = spawnSync(values.app, [join(work, "com.wodiom.lavaduct.json"), lavaductButton], {
+    env,
+    input: Buffer.concat([header, json]),
+    timeout: 30 * 1000,
+  });
+  const out = run.stdout ?? Buffer.alloc(0);
+  if (out.length < 4 || out.length < 4 + out.readUInt32LE(0)) {
+    throw new Error(`e2e: the native host answered ${JSON.stringify(message)} with ${out.length} bytes (exit ${run.status}): ${run.stderr}`);
+  }
+  return JSON.parse(out.subarray(4, 4 + out.readUInt32LE(0)).toString("utf-8"));
+}
+
 let id;
 let failed = false;
 try {
@@ -118,6 +139,14 @@ try {
       throw new Error(`e2e: persist doesn't find ${values.firefox}, so the app would pick another Firefox. It finds: ${found.join(", ")}`);
     }
   }
+  const storeId = "a".repeat(32);
+  const progress = askHost({ type: "progress", id: storeId, since: Date.now() });
+  if (progress.state !== "waiting") throw new Error(`e2e: the native host's progress answer: ${JSON.stringify(progress)}`);
+  const installed = askHost({ type: "installed", id: storeId });
+  if (installed.installed !== false) throw new Error(`e2e: the native host's installed answer: ${JSON.stringify(installed)}`);
+  const refused = askHost({ type: "install", id: "../not-an-id" });
+  if (refused.state !== "unknown" || !refused.error) throw new Error(`e2e: the native host took a bad id: ${JSON.stringify(refused)}`);
+  console.log("the native host answers the Add to Firefox button");
   const args = ["--convert", fixture, "--profile", profile];
   if (values.firefox) args.push("--firefox", values.firefox);
   console.log(`$ ${values.app} ${args.join(" ")}`);

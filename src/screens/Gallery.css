@@ -128,11 +128,6 @@
   background: var(--color-surface-card);
 }
 
-.gallery__price {
-  color: var(--color-mute);
-  font-variant-numeric: tabular-nums;
-}
-
 .gallery__form {
   display: grid;
   grid-template-columns: 96px 1fr;

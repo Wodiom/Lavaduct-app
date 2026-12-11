@@ -1,6 +1,9 @@
+import failureForm from "../.github/ISSUE_TEMPLATE/conversion-failure.yml?raw";
+import brokenForm from "../.github/ISSUE_TEMPLATE/converted-but-broken.yml?raw";
 import { describe, expect, it } from "vitest";
 import {
   conversionFailureReport,
+  convertedButBrokenReport,
   daysLeft,
   failedHeadline,
   firefoxName,
@@ -11,6 +14,7 @@ import {
   sourceName,
 } from "./copy";
 
+const ctx = { appVersion: "0.1.0", engineVersion: "0.1.6", firefoxVersion: "146.0", os: "Linux" };
 const id = "eimadpbcbfnmbkopoojfekhnkhdbieeh";
 const day = 24 * 3600 * 1000;
 
@@ -67,18 +71,31 @@ describe("Mac copy", () => {
     expect(sourceName("/home/sam/ext/unpacked/")).toBe("unpacked");
   });
 
-  it("fills the CLI's failure form", () => {
-    const url = new URL(
-      conversionFailureReport("C++ Helper", "Boom", {
-        appVersion: "0.1.0",
-        engineVersion: "0.1.6",
-        firefoxVersion: "146.0",
-        os: "Linux",
-      }),
-    );
-    expect(url.origin + url.pathname).toBe("https://github.com/magicelk235/Viaduct-CLI/issues/new");
+  it("fills the failure form", () => {
+    const url = new URL(conversionFailureReport("C++ Helper", "Boom", ctx));
+    expect(url.origin + url.pathname).toBe("https://github.com/Wodiom/Lavaduct-app/issues/new");
     expect(url.searchParams.get("title")).toBe("Conversion failed: C++ Helper");
     expect(url.searchParams.get("error")).toBe("Lavaduct said: Boom\nLavaduct app 0.1.0 · lavaduct 0.1.6 · Firefox");
     expect(url.searchParams.get("os")).toBe("Linux, Firefox 146.0");
+  });
+});
+
+describe("issue forms", () => {
+  // GitHub silently drops a query field that matches no id in the form.
+  it.each([
+    ["conversion-failure.yml", failureForm, conversionFailureReport("Dark Reader", "Boom", ctx), ["error", "extension", "os"]],
+    [
+      "converted-but-broken.yml",
+      brokenForm,
+      convertedButBrokenReport("Dark Reader", "4.9.99", ctx),
+      ["extension", "firefox-version", "steps"],
+    ],
+  ])("%s has every field the report fills", (template, form, link, fields) => {
+    const url = new URL(link);
+    expect(url.searchParams.get("template")).toBe(template);
+    const filled = [...url.searchParams.keys()].filter((k) => k !== "template" && k !== "title");
+    expect(filled).toEqual(fields);
+    const ids = [...form.matchAll(/^\s+id:\s*(\S+)\s*$/gm)].map((m) => m[1]);
+    expect(ids).toEqual(expect.arrayContaining(fields));
   });
 });
