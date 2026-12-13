@@ -65,7 +65,9 @@ component in light and dark.
 1. `node scripts/release.mjs <version>` sets the version, commits and tags.
    Push with `git push origin main v<version>`.
 2. The Release workflow builds Windows and Linux into a draft release and
-   its `latest.json`.
+   its `latest.json`, plus copies named without the version
+   (`Lavaduct-setup.exe`, `Lavaduct.AppImage`, `Lavaduct.deb`) that the
+   website links to through `releases/latest/download/`.
 3. On a Mac, build the Mac app with `cd macos && ./release.sh`, then run
    `./release.sh --upload v<version>` once the workflow is done. It attaches
    the DMG, the update zip and `appcast.xml` to the draft and publishes it.
