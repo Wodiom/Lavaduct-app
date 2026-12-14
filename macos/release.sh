@@ -73,7 +73,7 @@ xcodebuild -project "$ROOT/Lavaduct.xcodeproj" -scheme Lavaduct \
 BUILT="$REL/Lavaduct.app"
 [ -f "$BUILT/Contents/Resources/firefox/persist.mjs" ] || {
   if [ "$NOTARIZE" = 1 ]; then
-    echo "FAILED: no persist.mjs in the app. Check out c2f-persist next to the repo or set PERSIST_REPO."
+    echo "FAILED: no persist.mjs in the app. Check out lavaduct-persist next to the repo or set PERSIST_REPO."
     exit 1
   fi
   echo "WARNING: no persist.mjs in the app. This build can't keep Firefox add-ons."

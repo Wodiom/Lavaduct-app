@@ -1,9 +1,9 @@
 #!/bin/bash
-# Build persist.mjs from a c2f-persist checkout into Resources/firefox, the file
+# Build persist.mjs from a lavaduct-persist checkout into Resources/firefox, the file
 # the app runs on its bundled node for every Firefox install. This is the
 # checkout's `npm run bundle`, as the Tauri app's scripts/bundle-persist.mjs runs it.
 #
-# The checkout is $PERSIST_REPO, else c2f-persist next to this repo (../../c2f-persist
+# The checkout is $PERSIST_REPO, else lavaduct-persist next to this repo (../../lavaduct-persist
 # from macos/). Its dependencies are installed first when they're missing.
 #
 # Run by the Xcode "Build Persist" phase, right after "Fetch Node", whose node and
@@ -12,7 +12,7 @@
 set -euo pipefail
 
 ROOT="${SRCROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
-PERSIST="${PERSIST_REPO:-$ROOT/../../c2f-persist}"
+PERSIST="${PERSIST_REPO:-$ROOT/../../lavaduct-persist}"
 OUT="$ROOT/Resources/firefox/persist.mjs"
 NODE_DIR="$ROOT/Resources/node"
 
@@ -21,7 +21,7 @@ NODE_DIR="$ROOT/Resources/node"
 # Resources/firefox whether or not it holds anything, so the folder must exist,
 # and an earlier build's persist.mjs must not ship in a build without persist.
 if [ ! -f "$PERSIST/scripts/bundle.mjs" ]; then
-  echo "warning: build-persist: $PERSIST isn't a c2f-persist checkout. This build has no Firefox support. Set PERSIST_REPO to build it."
+  echo "warning: build-persist: $PERSIST isn't a lavaduct-persist checkout. This build has no Firefox support. Set PERSIST_REPO to build it."
   mkdir -p "$(dirname "$OUT")"
   rm -f "$OUT"
   exit 0
