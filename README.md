@@ -14,6 +14,10 @@ Lavaduct turns Chrome extensions into Firefox add-ons that stay installed after 
 
 </div>
 
+<p align="center">
+  <video src="https://github.com/user-attachments/assets/224cd2f6-cd57-4146-ab83-49110d587348" width="380" controls muted></video>
+</p>
+
 Paste a Chrome Web Store link into Lavaduct, or drop in a `.crx`, `.zip` or
 folder. Lavaduct converts the extension, fills in the Chrome APIs that Firefox
 doesn't have, and installs it into the Firefox you already use. Release Firefox
@@ -75,6 +79,10 @@ sudo apt install ~/Downloads/Lavaduct.deb
 
 Most Manifest V2 and V3 extensions convert. When one can't work in Firefox,
 the conversion stops and says why.
+
+| Add to Firefox on the store page | Settings |
+| --- | --- |
+| <img src="https://github.com/user-attachments/assets/3baac398-9036-4b4b-8c9b-be979c4de9f5" alt="Chrome Web Store page with an Add to Firefox button" width="420"> | <img src="https://github.com/user-attachments/assets/d60562e1-c00b-428b-9b0c-5c1ed89c5415" alt="Lavaduct settings" width="420"> |
 
 ## Pricing
 
