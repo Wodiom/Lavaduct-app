@@ -1,115 +1,123 @@
+<div align="center">
+
 # Lavaduct
 
-Lavaduct converts Chrome extensions for Firefox and keeps them installed across
-restarts. The repository root holds the Windows and Linux app: a Tauri 2 shell (Rust)
-with a React and TypeScript interface that follows the design of the Mac app.
-The conversion engine is [lavaduct](https://github.com/magicelk235/Lavaduct),
-installed from npm as `@wodiom/lavaduct`.
+Lavaduct turns Chrome extensions into Firefox add-ons that stay installed after Firefox quits, for Firefox users on Windows, Linux and macOS.
 
-The Mac app is a native SwiftUI app in `macos/` (see `macos/README.md`).
-It needs Xcode and XcodeGen (`brew install xcodegen`):
+<img src="https://wodiom.com/lavaduct/assets/lavaduct-og.jpg" alt="Lavaduct: run Chrome extensions in Firefox" width="760">
+
+**[Download](https://github.com/Wodiom/Lavaduct-app/releases/latest)** · [Website](https://wodiom.com/lavaduct/)
+
+[![macOS 13+ | Windows 10+ | Linux](https://img.shields.io/badge/platforms-macOS%2013%2B%20%7C%20Windows%2010%2B%20%7C%20Linux-000000)](https://wodiom.com/lavaduct/)
+[![Latest release](https://img.shields.io/github/v/release/Wodiom/Lavaduct-app)](https://github.com/Wodiom/Lavaduct-app/releases/latest)
+[![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-blue)](LICENSE)
+
+</div>
+
+Paste a Chrome Web Store link into Lavaduct, or drop in a `.crx`, `.zip` or
+folder. Lavaduct converts the extension, fills in the Chrome APIs that Firefox
+doesn't have, and installs it into the Firefox you already use. Release Firefox
+takes it as it is, with nothing to sign and nothing to switch on.
+
+## Install
+
+**macOS**, with [Homebrew](https://brew.sh):
 
 ```sh
-cd macos
-xcodegen generate
-xcodebuild test -project Lavaduct.xcodeproj -scheme Lavaduct -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
-./build.sh              # signed universal build, installed to /Applications
-./release.sh            # notarized DMG and Sparkle appcast
+brew install --cask magicelk235/magicelklabs/lavaduct
 ```
 
-### Problem reports on the Mac
+Or download [Lavaduct.dmg](https://github.com/Wodiom/Lavaduct-app/releases/latest/download/Lavaduct.dmg),
+open it and drag Lavaduct into Applications.
 
-Report this issue (a failed conversion), Report a Problem (an add-on's sheet)
-and Settings → Support → Report a Bug open the same sheet: a box for what
-happened, an email field, and the details Lavaduct adds. Send posts it to the
-Wodiom report relay at `https://report.wodiom.com/`
-([wodiom-report-relay](https://github.com/Wodiom/report-relay)), which files it
-in the private `Wodiom/reports` repo. Nothing is public; the email goes into
-that private issue and nowhere else.
+**Windows**: download [Lavaduct-setup.exe](https://github.com/Wodiom/Lavaduct-app/releases/latest/download/Lavaduct-setup.exe)
+and open it. If Windows says it protected your PC, click More info, then Run anyway.
+
+**Linux**: download the [AppImage](https://github.com/Wodiom/Lavaduct-app/releases/latest/download/Lavaduct.AppImage),
+which runs on most distributions, or the [.deb](https://github.com/Wodiom/Lavaduct-app/releases/latest/download/Lavaduct.deb)
+for Debian, Ubuntu and Mint.
+
+```sh
+cd ~/Downloads && chmod +x Lavaduct.AppImage && ./Lavaduct.AppImage
+# or
+sudo apt install ~/Downloads/Lavaduct.deb
+```
+
+## Requirements
+
+- macOS 13 or later on Apple Silicon or Intel, Windows 10 or later, or Linux on x86-64.
+- Firefox 153 or later: Release, Beta, Developer Edition, Nightly or ESR, and
+  the Snap and Flatpak builds on Linux.
+- On a Mac, Full Disk Access. Lavaduct asks for it the first time it opens,
+  because macOS keeps Firefox's profiles out of reach without it. The same
+  permission covers its agent.
+
+## Features
+
+- **Add-ons stay installed.** Release Firefox drops unsigned add-ons when it
+  quits. A small agent starts with your computer and, a second or two after
+  Firefox opens, loads your add-ons back with their settings and data.
+- **Add to Firefox on the Chrome Web Store.** Turn the button on in Settings →
+  Extensions and every extension's store page gets one. It shows progress on
+  the page, opens Lavaduct if it isn't running, and takes the extension out
+  again once it's installed.
+- **Chrome APIs Firefox lacks.** Lavaduct rewrites each manifest for Firefox and
+  adds a small layer on top: `chrome.sidePanel` opens in Firefox's sidebar, a
+  service worker runs as an event page, `chrome.offscreen` runs in a hidden
+  frame, `identity.getAuthToken` signs in through Firefox's own window, and
+  websites listed in `externally_connectable` reach the add-on through a page
+  bridge. When a desktop app's Chrome native host allows the extension,
+  Lavaduct sets up the Firefox one too.
+- **Your own Firefox and profile.** No Nightly or second profile needed.
+  Add-ons go into Firefox's default profile, or any other you pick.
+- **Store updates.** With a license, extensions from the Chrome Web Store
+  update every week.
+
+Most Manifest V2 and V3 extensions convert. When one can't work in Firefox,
+the conversion stops and says why.
+
+## Pricing
+
+Two extensions are free. A one-time license unlocks unlimited conversions and
+keeps them installed. Prices are on the [website](https://wodiom.com/lavaduct/#pricing).
+
+## Privacy
+
+Converting happens on your computer. Lavaduct goes online to download
+extensions from the Chrome Web Store, check your license with Polar, keep its
+converter current from npm and look for a new version on GitHub. It has no
+analytics.
+
+### Problem reports
+
+On the Mac, Report this issue (a failed conversion), Report a Problem (an
+add-on's sheet) and Settings → Support → Report a Bug open the same sheet: a
+box for what happened, an email field, and the details Lavaduct adds. Send
+files the report in a private Wodiom repo. Nothing is public; the email goes
+into that private issue and nowhere else.
 
 A report carries the app and macOS versions, the Firefox and engine versions,
 the extension's name (plus its store link, version or add-on ID where there is
 one), what Lavaduct said, the agent's last error for a bug report, and the end
 of the conversion log. The log's home folder becomes `~`. No license key, Mac
-name or file paths go out beyond what the log already shows, and the user sees
-all of it under "Details Lavaduct adds" before sending. When the relay doesn't
-answer, the sheet offers the old prefilled GitHub issue instead
-(`IssueReport.swift`). A Debug build sends to `LAVADUCT_REPORT_URL` when it's set.
+name or file paths go out beyond what the log already shows, and you see all
+of it under "Details Lavaduct adds" before sending.
+
+## Feedback
+
+[Open an issue](https://github.com/Wodiom/Lavaduct-app/issues/new/choose) for
+a bug or an extension that didn't convert, or email support@wodiom.com. See
+[CONTRIBUTING.md](CONTRIBUTING.md) if you want to send a fix.
 
 ## Development
 
-Needs Node 22 or later and a Rust toolchain. On Linux, also install Tauri's
-system packages (`libwebkit2gtk-4.1-dev`, `librsvg2-dev`, `libxdo-dev`,
-`libssl-dev`, `libayatana-appindicator3-dev`).
-
-The app bundles Node and persist.mjs. Fetch them once before building:
-`node scripts/fetch-node.mjs` and
-`node scripts/bundle-persist.mjs <c2f-persist checkout>`. Set
-`LAVADUCT_APP_ENGINE_PACK=<path to .tgz>` to install an engine from a local
-`npm pack` instead of npm.
-
-```sh
-npm install
-npm run tauri dev       # run the app with hot reload
-npm test                # Vitest
-cd src-tauri && cargo test
-npx tauri build --debug --no-bundle
-```
-
-The dev build serves a component gallery at `#/gallery`
-(<http://localhost:1420/#/gallery> under `npm run dev`), showing every shared
-component in light and dark.
-
-## Releasing
-
-1. `node scripts/release.mjs <version>` sets the version, commits and tags.
-   Push with `git push origin main v<version>`.
-2. The Release workflow builds Windows and Linux into a draft release and
-   its `latest.json`, plus copies named without the version
-   (`Lavaduct-setup.exe`, `Lavaduct.AppImage`, `Lavaduct.deb`) that the
-   website links to through `releases/latest/download/`.
-3. On a Mac, build the Mac app with `cd macos && ./release.sh`, then run
-   `./release.sh --upload v<version>` once the workflow is done. It attaches
-   the DMG, the update zip and `appcast.xml` to the draft and publishes it.
-
-## The Add to Firefox button
-
-`store-button/` is a small Firefox add-on that puts an Add to Firefox button
-on Chrome Web Store pages. Settings → Extensions installs it through persist
-like any other add-on, stamped with the app's version so persist reloads it
-after an update, and writes the native messaging manifest for
-`com.wodiom.lavaduct` (`~/.mozilla/native-messaging-hosts` on Linux, a file in
-the app's settings folder plus `HKCU\Software\Mozilla\NativeMessagingHosts` on
-Windows).
-Each launch points that manifest at the running copy and updates old copies of
-the add-on.
-
-Firefox starts `lavaduct-app` itself as the host (`native_host.rs`), once per
-message. An install or removal starts the app with `--store install <id>` or
-`--store remove <id>`; a running Lavaduct gets the request through the
-single-instance plugin. Installs run in the main window like a pasted store
-link, and every step goes to `store-status.json` in the settings folder, which
-the host reads when the page polls for progress. The Snap and Flatpak builds
-of Firefox run in a sandbox that may not let them start a host outside it, so
-the button may not reach Lavaduct there; pasting the link still works.
-
-## Layout
-
-- `src-tauri/`: the Rust shell. Window chrome lives in `window.rs` (Mica on
-  Windows 11, a solid surface elsewhere).
-- `src/theme/`: design tokens from the Mac app's `DESIGN.md` (`tokens.css`),
-  the base styles, and the spring curves (`spring.ts`).
-- `src/components/`: the shared components ported from the Mac app's
-  `Theme.swift`.
-- `src/screens/`: app screens, plus the dev gallery.
-
-App icons come from `app-icon.png`: `AppIcon.icon` (Icon Composer) exported
-with `ictool --rendition Default` at 1024 px, then shrunk to the 824 px macOS
-icon body on a transparent 1024 canvas. Regenerate the set with
-`npx tauri icon app-icon.png -o src-tauri/icons`, then delete the `android/`
-and `ios/` folders it adds.
+Building the Mac, Windows and Linux apps, releasing, the Add to Firefox button
+internals and the code layout are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+The conversion engine is the [lavaduct CLI](https://github.com/Wodiom/Lavaduct),
+installed from npm as `@wodiom/lavaduct`.
 
 ## License
 
-PolyForm Shield 1.0.0, see `LICENSE`. Inter is under the SIL Open Font
+PolyForm Shield 1.0.0: free to use and modify, but you can't use it to build a
+competing product. See [LICENSE](LICENSE). Inter is under the SIL Open Font
 License, see `src/assets/fonts/OFL.txt`.

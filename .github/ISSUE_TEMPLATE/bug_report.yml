@@ -1,0 +1,35 @@
+name: Bug report
+description: Something in the Lavaduct app doesn't work (for a single extension, use Conversion Failure or Converted but broken)
+labels: ["bug"]
+body:
+  - type: input
+    id: app-version
+    attributes:
+      label: Lavaduct version
+      placeholder: "e.g. 1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: OS and Firefox version
+      placeholder: "e.g. macOS 26.2, Firefox 160, or Windows 11, Firefox 160"
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you expected and what you got instead. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true

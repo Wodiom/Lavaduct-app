@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Lavaduct website and FAQ
+    url: https://wodiom.com/lavaduct/
+    about: Requirements, pricing and answers to common questions.
+  - name: Email support
+    url: mailto:support@wodiom.com
+    about: For license and purchase questions, or anything you'd rather not post in public.
