@@ -1,58 +1,10 @@
-# Developing Lavaduct
+# Lavaduct internals
 
 The repository root holds the Windows and Linux app: a Tauri 2 shell (Rust)
 with a React and TypeScript interface that follows the design of the Mac app.
 The Mac app is a native SwiftUI app in `macos/` (see `macos/README.md`).
 The conversion engine is [lavaduct](https://github.com/Wodiom/Lavaduct),
 installed from npm as `@wodiom/lavaduct`.
-
-## The Mac app
-
-It needs Xcode and XcodeGen (`brew install xcodegen`):
-
-```sh
-cd macos
-xcodegen generate
-xcodebuild test -project Lavaduct.xcodeproj -scheme Lavaduct -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
-./build.sh              # signed universal build, installed to /Applications
-./release.sh            # notarized DMG and Sparkle appcast
-```
-
-## Windows and Linux
-
-Needs Node 22 or later and a Rust toolchain. On Linux, also install Tauri's
-system packages (`libwebkit2gtk-4.1-dev`, `librsvg2-dev`, `libxdo-dev`,
-`libssl-dev`, `libayatana-appindicator3-dev`).
-
-The app bundles Node and persist.mjs. Fetch them once before building:
-`node scripts/fetch-node.mjs` and
-`node scripts/bundle-persist.mjs <lavaduct-persist checkout>`. Set
-`LAVADUCT_APP_ENGINE_PACK=<path to .tgz>` to install an engine from a local
-`npm pack` instead of npm.
-
-```sh
-npm install
-npm run tauri dev       # run the app with hot reload
-npm test                # Vitest
-cd src-tauri && cargo test
-npx tauri build --debug --no-bundle
-```
-
-The dev build serves a component gallery at `#/gallery`
-(<http://localhost:1420/#/gallery> under `npm run dev`), showing every shared
-component in light and dark.
-
-## Releasing
-
-1. `node scripts/release.mjs <version>` sets the version, commits and tags.
-   Push with `git push origin main v<version>`.
-2. The Release workflow builds Windows and Linux into a draft release and
-   its `latest.json`, plus copies named without the version
-   (`Lavaduct-setup.exe`, `Lavaduct.AppImage`, `Lavaduct.deb`) that the
-   website links to through `releases/latest/download/`.
-3. On a Mac, build the Mac app with `cd macos && ./release.sh`, then run
-   `./release.sh --upload v<version>` once the workflow is done. It attaches
-   the DMG, the update zip and `appcast.xml` to the draft and publishes it.
 
 ## Problem reports on the Mac
 
@@ -97,9 +49,3 @@ the button may not reach Lavaduct there; pasting the link still works.
 - `src/components/`: the shared components ported from the Mac app's
   `Theme.swift`.
 - `src/screens/`: app screens, plus the dev gallery.
-
-App icons come from `app-icon.png`: `AppIcon.icon` (Icon Composer) exported
-with `ictool --rendition Default` at 1024 px, then shrunk to the 824 px macOS
-icon body on a transparent 1024 canvas. Regenerate the set with
-`npx tauri icon app-icon.png -o src-tauri/icons`, then delete the `android/`
-and `ios/` folders it adds.

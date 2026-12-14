@@ -117,10 +117,10 @@ of it under "Details Lavaduct adds" before sending.
 a bug or an extension that didn't convert, or email support@wodiom.com. See
 [CONTRIBUTING.md](CONTRIBUTING.md) if you want to send a fix.
 
-## Development
+## Internals
 
-Building the Mac, Windows and Linux apps, releasing, the Add to Firefox button
-internals and the code layout are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+How problem reports and the Add to Firefox button work, and how the code is
+laid out, is in [docs/INTERNALS.md](docs/INTERNALS.md).
 The conversion engine is the [lavaduct CLI](https://github.com/Wodiom/Lavaduct),
 installed from npm as `@wodiom/lavaduct`.
 
