@@ -6,9 +6,9 @@ Lavaduct turns Chrome extensions into Firefox add-ons that stay installed after 
 
 <img src="https://wodiom.com/lavaduct/assets/lavaduct-og.jpg" alt="Lavaduct: run Chrome extensions in Firefox" width="760">
 
-**[Download](https://github.com/Wodiom/Lavaduct-app/releases/latest)** · [Website](https://wodiom.com/lavaduct/)
+**[Download](https://github.com/Wodiom/Lavaduct-app/releases/latest)** · [Website](https://wodiom.com/lavaduct/?utm_source=github&utm_medium=readme&utm_campaign=lavaduct)
 
-[![macOS 13+ | Windows 10+ | Linux](https://img.shields.io/badge/platforms-macOS%2013%2B%20%7C%20Windows%2010%2B%20%7C%20Linux-000000)](https://wodiom.com/lavaduct/)
+[![macOS 13+ | Windows 10+ | Linux](https://img.shields.io/badge/platforms-macOS%2013%2B%20%7C%20Windows%2010%2B%20%7C%20Linux-000000)](https://wodiom.com/lavaduct/?utm_source=github&utm_medium=readme&utm_campaign=lavaduct)
 [![Latest release](https://img.shields.io/github/v/release/Wodiom/Lavaduct-app)](https://github.com/Wodiom/Lavaduct-app/releases/latest)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-blue)](LICENSE)
 
@@ -87,7 +87,7 @@ the conversion stops and says why.
 ## Pricing
 
 Two extensions are free. A one-time license unlocks unlimited conversions and
-keeps them installed. Prices are on the [website](https://wodiom.com/lavaduct/#pricing).
+keeps them installed. Prices are on the [website](https://wodiom.com/lavaduct/?utm_source=github&utm_medium=readme&utm_campaign=lavaduct#pricing).
 
 ## Privacy
 
